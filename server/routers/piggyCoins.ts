@@ -24,7 +24,7 @@ const filter = z
     limit: z.number().int().min(1).max(100).optional(),
   })
   .optional();
-const evidence = z.string().min(3).max(4000);
+const evidence = z.string().trim().min(3).max(4000);
 const submit = z.object({
   requestId,
   activityId: z.string().min(1).max(64),
@@ -77,7 +77,15 @@ export function createPiggyCoinsRouter(database?: PiggyCoinDb) {
             requestId: requestId.optional(),
             admin: z.boolean().optional(),
             activityId: z.literal("ambassador_launch").optional(),
+            group: z.enum(["activities", "ambassador"]).optional(),
+            status: z.enum(["PENDING", "ACTIVE", "COMPLETED", "REJECTED", "STOPPED"]).optional(),
+            page: z.number().int().min(1).max(10000).optional(),
+            pageSize: z.number().int().min(1).max(100).optional(),
           })
+          .strict()
+          .refine(v => v.admin === true || [v.group, v.status, v.page, v.pageSize].every(x => x === undefined), "Review filters require admin scope")
+          .refine(v => !v.requestId || [v.id, v.activityId, v.group, v.status, v.page, v.pageSize].every(x => x === undefined), "Receipt lookup cannot include list filters")
+          .refine(v => !(v.group === "activities" && v.activityId), "Conflicting activity group")
           .optional()
       )
       .query(({ ctx, input }) =>
@@ -164,7 +172,7 @@ export function createPiggyCoinsRouter(database?: PiggyCoinDb) {
           submissionId: z.string().uuid(),
           decision: z.enum(["APPROVE", "REJECT", "DELETED"]),
           evidence,
-        })
+        }).strict()
       )
       .mutation(({ ctx, input }) =>
         mutate(ctx.user.id, "adminReview", input, true)
@@ -176,7 +184,7 @@ export function createPiggyCoinsRouter(database?: PiggyCoinDb) {
           submissionId: z.string().uuid(),
           valid: z.boolean(),
           evidence,
-        })
+        }).strict()
       )
       .mutation(({ ctx, input }) =>
         mutate(ctx.user.id, "adminVerifyDue", input, true)

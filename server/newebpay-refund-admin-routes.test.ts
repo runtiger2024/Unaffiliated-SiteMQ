@@ -1,10 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-const spies = vi.hoisted(() => ({ read: vi.fn(), refund: vi.fn(), check: vi.fn(), permissions: vi.fn() }));
+const spies = vi.hoisted(() => ({ read: vi.fn(), refund: vi.fn(), check: vi.fn(), permissions: vi.fn(), actorId: 7 }));
 vi.mock("./services/adminShipmentRefund", () => ({ readAdminShipmentRefund: spies.read, refundAdminShipmentPayment: spies.refund, checkAdminShipmentRefund: spies.check }));
-vi.mock("./db", async original => ({ ...await original<typeof import("./db")>(), getUserPermissions: spies.permissions }));
+vi.mock("./db", async original => ({ ...await original<typeof import("./db")>(), getUserPermissions: spies.permissions, getDb: async () => ({ select: (fields?: unknown) => { const chain = { from: () => chain, innerJoin: () => chain, where: async () => fields ? [] : [{ id: spies.actorId, role: spies.actorId === 7 ? "admin" : "user", isActive: true, permissions: [] }] }; return chain; } }) }));
 import { adminRouter } from "./routers/admin";
 const input = { shipmentId: 693, paymentId: 208, expectedRevision: 15, expectedRefundedAmount: "0.00", amount: "2060.00", operationKey: "synthetic_original_refund_key_001", confirmed: true as const };
-const caller = (user: unknown) => adminRouter.createCaller({ user, req: {}, res: {} } as any);
+const caller = (user: unknown) => { spies.actorId = (user as any)?.id ?? 0; return adminRouter.createCaller({ user, req: {}, res: {} } as any); };
 beforeEach(() => { vi.clearAllMocks(); spies.permissions.mockResolvedValue([]); spies.read.mockResolvedValue({ shipmentId: 693 }); spies.refund.mockResolvedValue({ shipmentId: 693, state: "PROCESSING" }); spies.check.mockResolvedValue({ shipmentId: 693, state: "UNKNOWN" }); });
 describe("actual admin original-refund tRPC procedures", () => {
   it("read passes current server-owned actor and no dispatch", async () => { await caller({ id: 7, role: "admin" }).payments.shipmentRefundStatus({ shipmentId: 693 }); expect(spies.read).toHaveBeenCalledWith(693, 7); expect(spies.refund).not.toHaveBeenCalled(); expect(spies.check).not.toHaveBeenCalled(); });

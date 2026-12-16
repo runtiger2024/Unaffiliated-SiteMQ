@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useWHSession } from "@/lib/v402WH/useWHRead";
@@ -8,6 +9,17 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCoinAdminPullRefresh } from "@/components/CoinOperationsAdmin";
+import {
+  AdminActionBar,
+  AdminRecordShell,
+  AdminWorkSections,
+  useAdminLeaveGuard,
+} from "@/components/admin/AdminWorkspaces";
+import {
+  adjustmentReasonNote,
+  useCoinWorkspaceState,
+  type CoinWorkspaceState,
+} from "@/components/admin/workspace-14-state";
 import { taiwanDateTime } from "@/lib/adminPolicyControls";
 import { coinKindLabel } from "@/lib/coinAdminForms";
 import {
@@ -70,7 +82,9 @@ const when = (v: unknown) =>
     : "時間待確認";
 
 /** Same role gate as the original page; the API remains the authority for full, active administration. */
-export function CoinManualAdjustmentAdmin() {
+export function CoinManualAdjustmentAdmin({
+  onState,
+}: { onState?: (state: CoinWorkspaceState) => void } = {}) {
   const auth = useAuth();
   const scope = useWHSession();
   if (
@@ -87,6 +101,7 @@ export function CoinManualAdjustmentAdmin() {
       auth={auth}
       scope={scope}
       actorId={auth.user.id}
+      onState={onState}
     />
   );
 }
@@ -94,10 +109,12 @@ function AdjustmentContent({
   auth,
   scope,
   actorId,
+  onState,
 }: {
   auth: ReturnType<typeof useAuth>;
   scope: ReturnType<typeof useWHSession>;
   actorId: number;
+  onState?: (state: CoinWorkspaceState) => void;
 }) {
   const utils = (trpc.useUtils() as any).piggyCoins;
   const mutation = (trpc as any).piggyCoins.adminAdjust.useMutation({
@@ -131,6 +148,8 @@ function AdjustmentContent({
   queryRef.current = queryKey;
   const accountTicket = useRef(0),
     [accountView, setAccountView] = useState<AccountView>({ key: "" });
+  const [reason, setReason] = useState("");
+  const [dirty, setDirty] = useState(false);
   const [amount, setAmount] = useState(""),
     [direction, setDirection] = useState<"plus" | "minus">("plus"),
     [note, setNote] = useState("");
@@ -272,6 +291,7 @@ function AdjustmentContent({
     resetPreview();
     if (selectedRef.current?.id === p.user.id)
       setConfirmed({ pending: p, receipt });
+    setDirty(false);
     setNotice("小豬幣已調整，備註已記錄");
     await loadAccount();
   }
@@ -409,7 +429,12 @@ function AdjustmentContent({
         selectionRevision.current !== revision
       )
         return;
-      const draft = adjustmentDraft(amount, direction, note, data.balanceCoins);
+      const draft = adjustmentDraft(
+        amount,
+        direction,
+        adjustmentReasonNote(reason, note),
+        data.balanceCoins
+      );
       const next = { actor, user: data.user, ...draft };
       previewRef.current = next;
       setPreview(next);
@@ -514,6 +539,8 @@ function AdjustmentContent({
     lockFailed ||
     mutation.isPending ||
     !current();
+  useCoinWorkspaceState(onState, dirty, blocked, busy);
+  const canLeave = useAdminLeaveGuard(dirty, busy || !!pending || lockFailed);
   const view =
     accountView.key === queryKey && current() && monthValid
       ? accountView
@@ -529,7 +556,12 @@ function AdjustmentContent({
   let draftValid = false;
   try {
     if (account) {
-      adjustmentDraft(amount, direction, note, account.balanceCoins);
+      adjustmentDraft(
+        amount,
+        direction,
+        adjustmentReasonNote(reason, note),
+        account.balanceCoins
+      );
       draftValid = true;
     }
   } catch {
@@ -539,7 +571,6 @@ function AdjustmentContent({
     selectionRevision.current++;
     accountTicket.current++;
     setAccountView({ key: "" });
-    resetPreview();
     change();
     setPage(1);
   };
@@ -549,276 +580,385 @@ function AdjustmentContent({
         <CardTitle>客戶小豬幣管理</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm">
-          搜尋會員後，可增加或扣減小豬幣，不影響現金錢包與舊積分。
-        </p>
-        <label
-          htmlFor="coin-adjust-search"
-          className="block text-sm font-medium"
+        <div
+          hidden={!!selected}
+          inert={selected ? true : undefined}
+          className="space-y-3"
         >
-          會員編號（RP）或姓名
-        </label>
-        <Input
-          id="coin-adjust-search"
-          aria-label="會員編號（RP）或姓名"
-          maxLength={80}
-          value={search}
-          onChange={e => {
-            searchRef.current = e.target.value;
-            setSearch(e.target.value);
-            searchTicket.current++;
-            setSearchBusy(false);
-            setMatches([]);
-            setSearched("");
-            setSearchError("");
-            choose(null);
-          }}
-        />
-        <Button
-          variant="outline"
-          disabled={
-            searchBusy ||
-            !search.trim() ||
-            search.trim().length > 80 ||
-            !current()
-          }
-          onClick={() => void findMembers()}
-        >
-          搜尋會員
-        </Button>
-        {searchBusy && <p>會員搜尋中…</p>}
-        {searchError && <p role="alert">{searchError}</p>}
-        {!!searched && !matches.length && <p>此搜尋沒有符合會員。</p>}
-        {searched === search.trim() &&
-          matches.map(u => (
-            <Button key={u.id} variant="outline" onClick={() => choose(u)}>
-              選定 {adjustmentMemberLabel(u)}
-            </Button>
-          ))}
+          <p className="text-sm">
+            <UiText
+              id="copy.86fb7aae0f1009545b4a"
+              fallback={
+                "搜尋會員後，可增加或扣減小豬幣，不影響現金錢包與舊積分。"
+              }
+            />
+          </p>
+          <label
+            htmlFor="coin-adjust-search"
+            className="block text-sm font-medium"
+          >
+            會員編號（RP）或姓名
+          </label>
+          <Input
+            id="coin-adjust-search"
+            aria-label="會員編號（RP）或姓名"
+            maxLength={80}
+            value={search}
+            disabled={blocked}
+            onChange={e => {
+              searchRef.current = e.target.value;
+              setSearch(e.target.value);
+              searchTicket.current++;
+              setSearchBusy(false);
+              setMatches([]);
+              setSearched("");
+              setSearchError("");
+              choose(null);
+            }}
+          />
+          <Button
+            variant="outline"
+            disabled={
+              blocked ||
+              searchBusy ||
+              !search.trim() ||
+              search.trim().length > 80 ||
+              !current()
+            }
+            onClick={() => void findMembers()}
+          >
+            搜尋會員
+          </Button>
+          {searchBusy && <p>會員搜尋中…</p>}
+          {searchError && <p role="alert">{searchError}</p>}
+          {!!searched && !matches.length && <p>此搜尋沒有符合會員。</p>}
+          {searched === search.trim() &&
+            matches.map(u => (
+              <Button
+                key={u.id}
+                variant="outline"
+                disabled={blocked}
+                onClick={() => {
+                  if (canLeave()) choose(u);
+                }}
+              >
+                選定 {adjustmentMemberLabel(u)}
+              </Button>
+            ))}
+        </div>
         {selected && (
-          <>
-            <p>已選定會員：{adjustmentMemberLabel(selected)}</p>
-            {view?.error ? (
-              <p role="alert">{view.error}</p>
-            ) : !account ? (
-              <p>會員資料讀取中…</p>
-            ) : (
-              <p>小豬幣餘額：{account.balanceCoins} 幣</p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant={direction === "plus" ? "default" : "outline"}
-                disabled={blocked}
-                onClick={() => {
-                  setDirection("plus");
-                  resetPreview();
-                }}
-              >
-                增加小豬幣
-              </Button>
-              <Button
-                variant={direction === "minus" ? "default" : "outline"}
-                disabled={blocked}
-                onClick={() => {
-                  setDirection("minus");
-                  resetPreview();
-                }}
-              >
-                扣減小豬幣
-              </Button>
-            </div>
-            <label
-              htmlFor="coin-adjust-amount"
-              className="block text-sm font-medium"
-            >
-              調整幣數（正整數）
-            </label>
-            <Input
-              id="coin-adjust-amount"
-              aria-label="調整幣數（正整數）"
-              inputMode="numeric"
-              value={amount}
-              disabled={blocked}
-              onChange={e => {
-                setAmount(e.target.value);
-                resetPreview();
-              }}
+          <AdminRecordShell
+            title="手動調整小豬幣"
+            summary={`已選定會員：${adjustmentMemberLabel(selected)}`}
+            onBack={() => {
+              choose(null);
+              setAmount("");
+              setReason("");
+              setNote("");
+              setDirty(false);
+            }}
+            dirty={dirty}
+            blocked={busy || !!pending || lockFailed}
+          >
+            <AdminWorkSections
+              initial="adjustment"
+              label="選擇會員小豬幣工作"
+              disabled={busy}
+              sections={[
+                {
+                  id: "adjustment",
+                  label: "調整與確認",
+                  content: (
+                    <div className="space-y-3">
+                      <p>已選定會員：{adjustmentMemberLabel(selected)}</p>
+                      {view?.error ? (
+                        <p role="alert">{view.error}</p>
+                      ) : !account ? (
+                        <p>會員資料讀取中…</p>
+                      ) : (
+                        <p>小豬幣餘額：{account.balanceCoins} 幣</p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant={direction === "plus" ? "default" : "outline"}
+                          disabled={blocked}
+                          onClick={() => {
+                            setDirty(true);
+                            setDirection("plus");
+                            resetPreview();
+                          }}
+                        >
+                          增加小豬幣
+                        </Button>
+                        <Button
+                          variant={
+                            direction === "minus" ? "default" : "outline"
+                          }
+                          disabled={blocked}
+                          onClick={() => {
+                            setDirty(true);
+                            setDirection("minus");
+                            resetPreview();
+                          }}
+                        >
+                          扣減小豬幣
+                        </Button>
+                      </div>
+                      <label
+                        htmlFor="coin-adjust-amount"
+                        className="block text-sm font-medium"
+                      >
+                        調整幣數（正整數）
+                      </label>
+                      <Input
+                        id="coin-adjust-amount"
+                        aria-label="調整幣數（正整數）"
+                        inputMode="numeric"
+                        value={amount}
+                        disabled={blocked}
+                        onChange={e => {
+                          setDirty(true);
+                          setAmount(e.target.value);
+                          resetPreview();
+                        }}
+                      />
+                      <label
+                        htmlFor="coin-adjust-reason"
+                        className="block text-sm font-medium"
+                      >
+                        調整原因（必填）
+                      </label>
+                      <Input
+                        id="coin-adjust-reason"
+                        value={reason}
+                        disabled={blocked}
+                        onChange={event => {
+                          setDirty(true);
+                          setReason(event.target.value);
+                          resetPreview();
+                        }}
+                        placeholder="請填寫本次增減原因"
+                      />
+                      <label
+                        htmlFor="coin-adjust-note"
+                        className="block text-sm font-medium"
+                      >
+                        <UiText
+                          id="copy.0a8bf43b80670d708bf3"
+                          fallback={"調整備註（必填 1 至 1000 字）"}
+                        />
+                      </label>
+                      <Textarea
+                        id="coin-adjust-note"
+                        aria-label="調整備註"
+                        required
+                        minLength={1}
+                        maxLength={1000}
+                        value={note}
+                        disabled={blocked}
+                        onChange={e => {
+                          setDirty(true);
+                          setNote(e.target.value);
+                          resetPreview();
+                        }}
+                      />
+                      <AdminActionBar
+                        status={
+                          notice || "先預覽會員、操作人與餘額，再確認調整。"
+                        }
+                      >
+                        <Button
+                          disabled={blocked || !account || !!view?.loading}
+                          onClick={() => void prepare()}
+                        >
+                          預覽調整
+                        </Button>
+                      </AdminActionBar>
+                      {!draftValid && account && (
+                        <p className="text-sm">
+                          <UiText
+                            id="copy.6260f9343d36529666cd"
+                            fallback={
+                              "幣數須為正整數、不可為零或小數，備註必填；扣減後不可為負。"
+                            }
+                          />
+                        </p>
+                      )}
+                      {preview && !pending && (
+                        <section
+                          className="rounded-xl border p-4 space-y-2"
+                          aria-label="調整確認摘要"
+                        >
+                          <h3 className="font-semibold">確認調整內容</h3>
+                          <p>會員：{adjustmentMemberLabel(preview.user)}</p>
+                          <p>
+                            調整前 {preview.expectedBalanceCoins} 幣 → 調整後{" "}
+                            {preview.balanceCoins} 幣；變化{" "}
+                            {signed(preview.deltaCoins)} 幣
+                          </p>
+                          <p className="whitespace-pre-wrap">
+                            備註：{preview.note}
+                          </p>
+                          <p>操作人：{adjustmentMemberLabel(preview.actor)}</p>
+                          <AdminActionBar>
+                            <Button
+                              disabled={blocked}
+                              onClick={() => void submit()}
+                            >
+                              確認調整
+                            </Button>
+                          </AdminActionBar>
+                        </section>
+                      )}
+                      {confirmed?.pending.user.id === selected.id && (
+                        <section
+                          className="rounded-xl border p-4 space-y-2"
+                          aria-label="調整完成紀錄"
+                        >
+                          <h3 className="font-semibold">調整完成紀錄</h3>
+                          <p>
+                            會員：
+                            {adjustmentMemberLabel(confirmed.pending.user)}
+                          </p>
+                          <p>
+                            調整前 {confirmed.receipt.balanceBeforeCoins} 幣 →
+                            調整後 {confirmed.receipt.balanceCoins} 幣；變化{" "}
+                            {signed(confirmed.receipt.deltaCoins)} 幣
+                          </p>
+                          <p className="whitespace-pre-wrap">
+                            備註：{confirmed.receipt.note}
+                          </p>
+                          <p>
+                            操作人：
+                            {adjustmentMemberLabel(confirmed.pending.actor)}
+                          </p>
+                          <p className="break-all text-sm">
+                            交易編號 {confirmed.receipt.receiptId} · 流水{" "}
+                            {confirmed.receipt.ledgerId}
+                          </p>
+                        </section>
+                      )}
+                    </div>
+                  ),
+                },
+                {
+                  id: "history",
+                  label: "會員流水紀錄",
+                  content: (
+                    <div className="space-y-3">
+                      <label
+                        htmlFor="coin-adjust-month"
+                        className="block text-sm font-medium"
+                      >
+                        客戶流水月份（台灣）
+                      </label>
+                      <Input
+                        id="coin-adjust-month"
+                        aria-label="客戶流水月份（台灣）"
+                        type="month"
+                        value={month}
+                        onChange={e => filters(() => setMonth(e.target.value))}
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant={kind === "all" ? "default" : "outline"}
+                          onClick={() => filters(() => setKind("all"))}
+                        >
+                          全部客戶流水
+                        </Button>
+                        <Button
+                          variant={
+                            kind === "ADMIN_ADJUST" ? "default" : "outline"
+                          }
+                          onClick={() => filters(() => setKind("ADMIN_ADJUST"))}
+                        >
+                          管理員調整記錄
+                        </Button>
+                      </div>
+                      {!monthValid && <p role="alert">請輸入有效月份。</p>}
+                      {account && (
+                        <>
+                          <p>
+                            客戶流水第 {account.page} 頁 · 每頁{" "}
+                            {account.pageSize} 筆 · 共 {account.total} 筆
+                          </p>
+                          {!account.items.length && <p>此篩選沒有流水記錄。</p>}
+                          {account.items.map(row => (
+                            <section
+                              key={row.id}
+                              className="rounded-xl border p-4 space-y-2"
+                            >
+                              <p>
+                                {coinKindLabel(row.kind)} ·{" "}
+                                {when(row.createdAt)}
+                              </p>
+                              <p>
+                                變化 {signed(row.deltaCoins)} 幣 · 調整前{" "}
+                                {typeof row.metadata?.balanceBeforeCoins ===
+                                "number"
+                                  ? row.metadata.balanceBeforeCoins
+                                  : "未記錄"}{" "}
+                                幣 → 調整後 {row.balanceCoins} 幣
+                              </p>
+                              <p>
+                                操作人：
+                                {typeof row.metadata?.operatorMemberNo ===
+                                "string"
+                                  ? row.metadata.operatorMemberNo
+                                  : "未記錄"}{" "}
+                                ·{" "}
+                                {typeof row.metadata?.operatorName === "string"
+                                  ? row.metadata.operatorName
+                                  : "未記錄"}{" "}
+                                · #
+                                {typeof row.metadata?.operatorId === "number"
+                                  ? row.metadata.operatorId
+                                  : "未記錄"}
+                              </p>
+                              <p className="whitespace-pre-wrap">
+                                備註：
+                                {typeof row.metadata?.note === "string"
+                                  ? row.metadata.note
+                                  : "未記錄"}
+                              </p>
+                              <p className="break-all text-sm">流水 {row.id}</p>
+                            </section>
+                          ))}
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              variant="outline"
+                              disabled={page <= 1 || !!view?.loading}
+                              onClick={() => {
+                                accountTicket.current++;
+                                setAccountView({ key: "" });
+                                setPage(n => n - 1);
+                              }}
+                            >
+                              上一頁客戶流水
+                            </Button>
+                            <Button
+                              variant="outline"
+                              disabled={
+                                page * pageSize >= account.total ||
+                                !!view?.loading
+                              }
+                              onClick={() => {
+                                accountTicket.current++;
+                                setAccountView({ key: "" });
+                                setPage(n => n + 1);
+                              }}
+                            >
+                              下一頁客戶流水
+                            </Button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ),
+                },
+              ]}
             />
-            <label
-              htmlFor="coin-adjust-note"
-              className="block text-sm font-medium"
-            >
-              調整備註（必填 1 至 1000 字）
-            </label>
-            <Textarea
-              id="coin-adjust-note"
-              aria-label="調整備註"
-              required
-              minLength={1}
-              maxLength={1000}
-              value={note}
-              disabled={blocked}
-              onChange={e => {
-                setNote(e.target.value);
-                resetPreview();
-              }}
-            />
-            <Button
-              disabled={blocked || !account || !!view?.loading}
-              onClick={() => void prepare()}
-            >
-              預覽調整
-            </Button>
-            {!draftValid && account && (
-              <p className="text-sm">
-                幣數須為正整數、不可為零或小數，備註必填；扣減後不可為負。
-              </p>
-            )}
-            {preview && !pending && (
-              <section
-                className="rounded-xl border p-4 space-y-2"
-                aria-label="調整確認摘要"
-              >
-                <h3 className="font-semibold">確認調整內容</h3>
-                <p>會員：{adjustmentMemberLabel(preview.user)}</p>
-                <p>
-                  調整前 {preview.expectedBalanceCoins} 幣 → 調整後{" "}
-                  {preview.balanceCoins} 幣；變化 {signed(preview.deltaCoins)}{" "}
-                  幣
-                </p>
-                <p className="whitespace-pre-wrap">備註：{preview.note}</p>
-                <p>操作人：{adjustmentMemberLabel(preview.actor)}</p>
-                <Button disabled={blocked} onClick={() => void submit()}>
-                  確認調整
-                </Button>
-              </section>
-            )}
-            {confirmed?.pending.user.id === selected.id && (
-              <section
-                className="rounded-xl border p-4 space-y-2"
-                aria-label="調整完成紀錄"
-              >
-                <h3 className="font-semibold">調整完成紀錄</h3>
-                <p>會員：{adjustmentMemberLabel(confirmed.pending.user)}</p>
-                <p>
-                  調整前 {confirmed.receipt.balanceBeforeCoins} 幣 → 調整後{" "}
-                  {confirmed.receipt.balanceCoins} 幣；變化{" "}
-                  {signed(confirmed.receipt.deltaCoins)} 幣
-                </p>
-                <p className="whitespace-pre-wrap">
-                  備註：{confirmed.receipt.note}
-                </p>
-                <p>操作人：{adjustmentMemberLabel(confirmed.pending.actor)}</p>
-                <p className="break-all text-sm">
-                  交易編號 {confirmed.receipt.receiptId} · 流水{" "}
-                  {confirmed.receipt.ledgerId}
-                </p>
-              </section>
-            )}
-            <label
-              htmlFor="coin-adjust-month"
-              className="block text-sm font-medium"
-            >
-              客戶流水月份（台灣）
-            </label>
-            <Input
-              id="coin-adjust-month"
-              aria-label="客戶流水月份（台灣）"
-              type="month"
-              value={month}
-              onChange={e => filters(() => setMonth(e.target.value))}
-            />
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant={kind === "all" ? "default" : "outline"}
-                onClick={() => filters(() => setKind("all"))}
-              >
-                全部客戶流水
-              </Button>
-              <Button
-                variant={kind === "ADMIN_ADJUST" ? "default" : "outline"}
-                onClick={() => filters(() => setKind("ADMIN_ADJUST"))}
-              >
-                管理員調整記錄
-              </Button>
-            </div>
-            {!monthValid && <p role="alert">請輸入有效月份。</p>}
-            {account && (
-              <>
-                <p>
-                  客戶流水第 {account.page} 頁 · 每頁 {account.pageSize} 筆 · 共{" "}
-                  {account.total} 筆
-                </p>
-                {!account.items.length && <p>此篩選沒有流水記錄。</p>}
-                {account.items.map(row => (
-                  <section
-                    key={row.id}
-                    className="rounded-xl border p-4 space-y-2"
-                  >
-                    <p>
-                      {coinKindLabel(row.kind)} · {when(row.createdAt)}
-                    </p>
-                    <p>
-                      變化 {signed(row.deltaCoins)} 幣 · 調整前{" "}
-                      {typeof row.metadata?.balanceBeforeCoins === "number"
-                        ? row.metadata.balanceBeforeCoins
-                        : "未記錄"}{" "}
-                      幣 → 調整後 {row.balanceCoins} 幣
-                    </p>
-                    <p>
-                      操作人：
-                      {typeof row.metadata?.operatorMemberNo === "string"
-                        ? row.metadata.operatorMemberNo
-                        : "未記錄"}{" "}
-                      ·{" "}
-                      {typeof row.metadata?.operatorName === "string"
-                        ? row.metadata.operatorName
-                        : "未記錄"}{" "}
-                      · #
-                      {typeof row.metadata?.operatorId === "number"
-                        ? row.metadata.operatorId
-                        : "未記錄"}
-                    </p>
-                    <p className="whitespace-pre-wrap">
-                      備註：
-                      {typeof row.metadata?.note === "string"
-                        ? row.metadata.note
-                        : "未記錄"}
-                    </p>
-                    <p className="break-all text-sm">流水 {row.id}</p>
-                  </section>
-                ))}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    disabled={page <= 1 || !!view?.loading}
-                    onClick={() => {
-                      accountTicket.current++;
-                      setAccountView({ key: "" });
-                      resetPreview();
-                      setPage(n => n - 1);
-                    }}
-                  >
-                    上一頁客戶流水
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={
-                      page * pageSize >= account.total || !!view?.loading
-                    }
-                    onClick={() => {
-                      accountTicket.current++;
-                      setAccountView({ key: "" });
-                      resetPreview();
-                      setPage(n => n + 1);
-                    }}
-                  >
-                    下一頁客戶流水
-                  </Button>
-                </div>
-              </>
-            )}
-          </>
+          </AdminRecordShell>
         )}
         {pending && (
           <section
@@ -851,7 +991,12 @@ function AdjustmentContent({
           </section>
         )}
         {lockFailed && (
-          <p role="alert">操作紀錄未確認，暫時無法送出，請聯繫管理員。</p>
+          <p role="alert">
+            <UiText
+              id="copy.9ffb4f6a29ed5151c042"
+              fallback={"操作紀錄未確認，暫時無法送出，請聯繫管理員。"}
+            />
+          </p>
         )}
         {notice && (
           <p role="status" className="whitespace-pre-wrap">

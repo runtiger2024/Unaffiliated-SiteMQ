@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
@@ -51,7 +52,7 @@ function OrderProducts({ id }: { id: number }) {
             ))}
           </ul>
         ) : (
-          <Notice>尚未取得商品明細，請查看訂單詳情。</Notice>
+          <Notice><UiText id="copy.6bf13de03e08efa7a58a" fallback={"尚未取得商品明細，請查看訂單詳情。"} /></Notice>
         ))}
     </div>
   );
@@ -99,13 +100,11 @@ function OrdersContent() {
   );
   return (
     <>
-      <Notice>
-        訂單成立後以全額銀行轉帳付款，上傳憑證後等待人工核款。商城暫停購物時，既有訂單仍可繼續處理。
-      </Notice>
+      <Notice><UiText id="copy.c03cb59618dd4787fb20" fallback={"訂單成立後以全額銀行轉帳付款，上傳憑證後等待人工核款。商城暫停購物時，既有訂單仍可繼續處理。"} /></Notice>
       <CustomerFilterSelect label="本頁訂單狀態篩選" value={tab} options={tabs} onChange={setTab} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          共 {orders.data.total} 筆訂單 · 狀態切換僅篩選本頁，顯示{" "}
+          共 {orders.data.total}<UiText id="copy.3a95f6bade8866f2207f" fallback={"筆訂單 · 狀態切換僅篩選本頁，顯示"} />{" "}
           {visible.length} 筆
         </p>
         <Button
@@ -119,9 +118,7 @@ function OrdersContent() {
       </div>
       {visible.length === 0 ? (
         <Empty title="本頁沒有此狀態的訂單">
-          <p className="text-sm text-muted-foreground">
-            可切換「全部」或查看其他頁，不代表所有訂單皆無此狀態。
-          </p>
+          <p className="text-sm text-muted-foreground"><UiText id="copy.c875297f7b530d3759ad" fallback={"可切換「全部」或查看其他頁，不代表所有訂單皆無此狀態。"} /></p>
           <Button variant="outline" onClick={() => setTab("ALL")}>
             查看本頁全部
           </Button>

@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -76,6 +77,7 @@ import { useAdminSidebarMemory } from "@/hooks/useAdminSidebarMemory";
 import { AgentPendingBadge } from "@/components/agentSubscription/PendingBadge";
 import ManagementPasswordLogin from "./ManagementPasswordLogin";
 import ManagementLineLogin from "./ManagementLineLogin";
+import { coinReviewPath, coinReviewGroupFromHash } from "@/lib/coinAdminReview";
 
 export const menuItems = [
   { icon: LayoutDashboard, label: "管理總覽", path: "/admin", perm: "dashboard" },
@@ -90,7 +92,7 @@ export const menuItems = [
   { icon: Gift, label: "邀請有禮活動", path: "/admin/invite-campaigns", perm: "settings" },
   { icon: Warehouse, label: "開箱驗貨與海快報價", path: "/admin/warehouse-operations", perm: "shipments" },
   { icon: Sofa, label: "傢俱訂單", path: "/admin/furniture", perm: "furniture" },
-  { icon: FileText, label: "靜態頁面", path: "/admin/static-content", perm: "settings" },
+  { icon: FileText, label: "網頁內容", path: "/admin/static-content", perm: "settings" },
   { icon: ShoppingBag, label: "商城商品與開關", path: "/admin/mall/products", perm: "mall_products" },
   { icon: ClipboardList, label: "商城訂單與核款", path: "/admin/mall/orders", perm: "mall_orders" },
   { icon: Newspaper, label: "公告與新聞", path: "/admin/news", perm: "news" },
@@ -110,6 +112,8 @@ export const menuItems = [
   { icon: Gift, label: "推薦獎勵", path: "/admin/referrals", perm: "referrals" },
   { icon: FileText, label: "發票設定", path: "/admin/invoice-settings", perm: "invoice_settings" },
   { icon: PiggyBank, label: "小豬幣活動與推廣", path: "/admin/piggy-coins", perm: "settings" },
+  { icon: ClipboardList, label: "推廣活動審核", path: coinReviewPath("activities"), perm: "settings" },
+  { icon: ClipboardList, label: "推廣大使申請審核", path: coinReviewPath("ambassador"), perm: "settings" },
   { icon: Crown, label: "會員等級與商業會員", path: "/admin/member-levels", perm: "member_levels" },
   { icon: ShieldCheck, label: "角色權限", path: "/admin/roles", perm: "roles" },
   { icon: Settings, label: "系統設定", path: "/admin/settings", perm: "settings" },
@@ -141,7 +145,7 @@ export default function AdminDashboardLayout({
         <div className="relative flex w-full max-w-md flex-col items-center gap-6 rounded-[28px] border border-primary/10 bg-background/95 p-8 shadow-[0_20px_54px_rgba(32,62,170,0.12)] backdrop-blur">
           <LanguageSwitcher variant="compact" className="absolute right-3 top-3" />
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/15 bg-primary/[0.06]"><ShieldCheck className="h-7 w-7 text-primary" /></div>
-          <div className="text-center"><p className="text-[11px] font-bold tracking-[0.16em] text-primary">RUN PIGGY · ADMIN</p><h1 className="mt-2 text-2xl font-black">請先登入管理後台</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">登入後將依帳號職務顯示可操作的管理模組。</p></div>
+          <div className="text-center"><p className="text-[11px] font-bold tracking-[0.16em] text-primary">RUN PIGGY · ADMIN</p><h1 className="mt-2 text-2xl font-black">請先登入管理後台</h1><p className="mt-2 text-sm leading-6 text-muted-foreground"><UiText id="copy.fd41de733074f7f126a4" fallback={"登入後將依帳號職務顯示可操作的管理模組。"} /></p></div>
           <ManagementPasswordLogin />
           <ManagementLineLogin />
         </div>
@@ -173,6 +177,15 @@ function AdminDashboardContent({
   const { user, logout } = useAuth();
   const { t } = useLanguage();
   const [location, setLocation] = useLocation();
+  const [reviewHash, setReviewHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const sync = () => setReviewHash(window.location.hash);
+    const events = ["hashchange", "popstate", "pushState", "replaceState"];
+    events.forEach(event => window.addEventListener(event, sync));
+    return () => events.forEach(event => window.removeEventListener(event, sync));
+  }, []);
+  const reviewGroup = coinReviewGroupFromHash(reviewHash);
+  const activeLocation = location === "/admin/piggy-coins" && reviewGroup ? coinReviewPath(reviewGroup) : location;
   const { state, toggleSidebar, openMobile } = useSidebar();
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
@@ -199,7 +212,7 @@ function AdminDashboardContent({
     if (permissions && permissions.includes('super_admin')) {
       return menuItems.filter(item =>
         !archivedAdminPaths.has(item.path) &&
-        (!strictAdminPaths.has(item.path) || user?.role === "admin") &&
+        (!(strictAdminPaths.has(item.path) || item.path.split("#")[0] === "/admin/piggy-coins") || user?.role === "admin") &&
         (item.path !== '/admin/furniture' || furnitureEnabled)
       );
     }
@@ -208,7 +221,7 @@ function AdminDashboardContent({
     // Role-based: show only permitted items
     return menuItems.filter(item =>
       !archivedAdminPaths.has(item.path) &&
-      (item.path === "/admin/piggy-coins" ? user?.role === "admin" :
+      (item.path.split("#")[0] === "/admin/piggy-coins" ? user?.role === "admin" :
         strictAdminPaths.has(item.path) ? user?.role === "admin" :
         item.path === "/admin/warehouse-operations" ? hasPermission(permissions, "warehouse_scan") || hasPermission(permissions, "shipments") :
         hasPermission(permissions, item.perm as PermissionModule)) &&
@@ -237,7 +250,7 @@ function AdminDashboardContent({
       "/admin/unclaimed": Number(bc.pendingReview || 0),
     };
   }, [badgeCounts]);
-  const activeMenuItem = filteredMenuItems.find((item) => item.path === location);
+  const activeMenuItem = filteredMenuItems.find((item) => item.path === activeLocation);
   const menuGroups = groupAdminNavigation(filteredMenuItems.filter(item => adminNavigationMatches(item, menuSearch)));
   const activeGroup = activeMenuItem ? ADMIN_MENU_GROUPS.find(group => (group.paths as readonly string[]).includes(location)) : undefined;
   const quickPaths = ["/admin/packages", "/admin/shipments", "/admin/warehouse-scan", "/admin/transfers", "/admin/mall/orders", "/admin/member-levels"];
@@ -281,7 +294,7 @@ function AdminDashboardContent({
           <LanguageSwitcher variant="compact" className="self-end" />
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100"><ShieldCheck className="h-7 w-7 text-amber-700" /></div>
           <h1 className="text-2xl font-black text-foreground">尚未取得管理權限</h1>
-          <p className="leading-6 text-muted-foreground">此帳號沒有被指派可使用的管理模組。請聯絡系統管理員協助設定職務。</p>
+          <p className="leading-6 text-muted-foreground"><UiText id="copy.19094642e7dd21654577" fallback={"此帳號沒有被指派可使用的管理模組。請聯絡系統管理員協助設定職務。"} /></p>
           <Button className="mt-2 rounded-xl px-6 font-bold" onClick={() => (window.location.href = "/dashboard")}>返回會員控制中心</Button>
         </div>
       </div>
@@ -320,13 +333,13 @@ function AdminDashboardContent({
 
           <SidebarContent ref={sidebarMemory.contentRef} onScroll={sidebarMemory.persistScroll} className="gap-0">
             {permLoading ? <p className="px-4 py-3 text-sm text-muted-foreground" role="status">正在載入管理選單…</p> : permError ? <div className="px-3 py-3" role="alert"><p className="text-sm leading-6 text-muted-foreground">暫時無法確認管理權限，請重新載入。</p></div> : null}
-            {!permLoading && !permError && menuSearch.trim() && !menuGroups.some(group => group.items.length) && <p role="status" className="px-4 py-3 text-sm font-normal text-muted-foreground">沒有符合的已授權管理功能</p>}
+            {!permLoading && !permError && menuSearch.trim() && !menuGroups.some(group => group.items.length) && <p role="status" className="px-4 py-3 text-sm font-normal text-muted-foreground"><UiText id="copy.f9a9d50c80330e9eb18b" fallback={"沒有符合的已授權管理功能"} /></p>}
             {menuGroups.filter(group => group.items.length > 0).map(group => <SidebarGroup key={group.id} className="shrink-0 py-2">
               {!isCollapsed && <button type="button" aria-expanded={!!menuSearch.trim() || sidebarMemory.collapsed[group.id] !== true} aria-controls={'admin-menu-' + group.id} onClick={() => sidebarMemory.toggle(group.id)} className={'mx-1 flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 text-sm font-bold focus-visible:ring-2 ' + group.color}>{t(group.title)}<ChevronDown aria-hidden="true" className={'h-4 w-4 transition-transform ' + (!menuSearch.trim() && sidebarMemory.collapsed[group.id] === true ? '-rotate-90' : '')} /></button>}
               <SidebarGroupContent id={'admin-menu-' + group.id} hidden={!isCollapsed && !menuSearch.trim() && sidebarMemory.collapsed[group.id] === true}>
               <SidebarMenu className="py-1">
               {group.items.map((item) => {
-                const isActive = location === item.path;
+                const isActive = activeLocation === item.path;
                 return (
                   <SidebarMenuItem key={item.path}>
                     <SidebarMenuButton
@@ -422,7 +435,7 @@ function AdminDashboardContent({
         <main data-testid="admin-workspace-v22" className="min-w-0 flex-1 p-4 md:p-6">
           {location === "/admin" && <section aria-label="營運工作台" className="mb-6 rounded-3xl border border-blue-100 bg-white p-5 shadow-sm md:p-7">
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div><p className="text-xs font-normal tracking-widest text-primary">RUN PIGGY · WORKSPACE</p><h1 className="mt-2 text-2xl font-bold text-[#174C85]">今天的管理工作</h1><p className="mt-2 text-sm font-normal leading-6 text-slate-600">依職務進入作業，待辦與原始訂單保持連結。</p></div>
+              <div><p className="text-xs font-normal tracking-widest text-primary">RUN PIGGY · WORKSPACE</p><h1 className="mt-2 text-2xl font-bold text-[#174C85]">今天的管理工作</h1><p className="mt-2 text-sm font-normal leading-6 text-slate-600"><UiText id="copy.e793694f66c0c4172413" fallback={"依職務進入作業，待辦與原始訂單保持連結。"} /></p></div>
               <span className="rounded-full bg-[#FFF2BB] px-4 py-2 text-sm font-normal text-[#745B11]">小跑豬營運工作台</span>
             </div>
             <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="常用工作入口">

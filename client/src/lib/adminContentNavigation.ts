@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 export const ADMIN_SETTINGS_TABS = ['company', 'warehouse', 'bank', 'announcement', 'logistics_tutorial', 'procurement', 'member', 'features', 'smtp', 'disclaimer', 'wallet_disclaimer', 'fee_reasons', 'cloudinary', 'push_templates', 'ranking', 'payment_api'] as const;
-export const ADMIN_STATIC_CONTENT_TABS = ['about', 'contact', 'shipping_guide', 'terms'] as const;
+export const ADMIN_STATIC_CONTENT_TABS = ['about', 'contact', 'shipping_guide', 'terms', 'ui_text'] as const;
 
 /** Known local tab IDs only: a fragment is never interpreted as a URL. */
 export function readAdminContentTab(hash: string, allowed: readonly string[], fallback: string): string {
@@ -38,6 +38,7 @@ export const ADMIN_CONTENT_OWNERS = [
   { key: 'news', label: '新聞與公告文章', path: '/admin/news', permission: 'news', owner: 'admin.news（文章資料，不覆寫首頁公告）' },
   { key: 'faqs', label: 'FAQ 問答', path: '/admin/faq', permission: 'faq', owner: 'admin.faqs（問答／排序／啟用）' },
   { key: 'static_content', label: '靜態頁與服務條款', path: '/admin/static-content', permission: 'settings', owner: 'admin.staticContent · about/contact/shipping_guide/terms' },
+  { key: 'ui_text', label: '文字與規則管理', path: '/admin/static-content#ui_text', permission: 'settings', owner: '管理說明與頁面文字；費率、金額與實際規則請到原設定修改。' },
   { key: 'logistics_tutorial', label: '物流操作教學', path: '/admin/settings#logistics_tutorial', permission: 'settings', owner: 'admin.settings · logistics_tutorial（專用教學 schema）' },
   { key: 'push_templates', label: 'LINE 事件模板', path: '/admin/settings#push_templates', permission: 'settings', owner: 'admin.pushTemplates（模板與實際群發分開）' },
   { key: 'line_broadcast', label: 'LINE 群發', path: '/admin/line-broadcast', permission: 'line_broadcast', owner: 'admin.lineBroadcast（唯一群發頁）' },

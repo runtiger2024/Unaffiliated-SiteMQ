@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { privacyReceiptInput } from '@shared/privateVerification';
@@ -30,7 +31,7 @@ export function PrivateCleanupControl() {
   const scope = `${auth.user?.id ?? 'none'}:${auth.sessionScope.epoch}:${auth.user?.role ?? 'none'}`;
   const current = useRef(scope);
   current.current = auth.loading ? '' : scope;
-  if (auth.loading || auth.user?.role !== 'admin') return <p role="alert">僅真管理員可人工執行文件清理。</p>;
+  if (auth.loading || auth.user?.role !== 'admin') return <p role="alert"><UiText id="copy.5dbcae0102027f6008b8" fallback={"僅真管理員可人工執行文件清理。"} /></p>;
   const active = () => current.current === scope &&
     (typeof auth.isCurrentSession !== 'function' || auth.isCurrentSession(auth.sessionScope));
   return <ManualCleanup key={scope} accountId={auth.user.id} active={active} />;
@@ -134,22 +135,22 @@ function ManualCleanup({ accountId, active }: { accountId: number; active: () =>
 
   return <section className="space-y-3 rounded-xl border p-4">
     <h2>逾期身分與銀行文件清理</h2>
-    <p>依核准且已向本人告知的保存期限，由授權管理員按鍵有限人工執行。期限到期不等於已完成實體刪除；只有原收據確認後才說明本次結果，不承諾自動物理刪除。</p>
-    <p>只處理逾期身分與本人銀行文件；金融、稅務與稽核紀錄不刪除。不會自動開啟既有控制或建立新排程。</p>
+    <p><UiText id="copy.9b408bb6a0a91a6ae6b8" fallback={"依核准且已向本人告知的保存期限，由授權管理員按鍵有限人工執行。期限到期不等於已完成實體刪除；只有原收據確認後才說明本次結果，不承諾自動物理刪除。"} /></p>
+    <p><UiText id="copy.c0077ee7858dbab4a6dd" fallback={"只處理逾期身分與本人銀行文件；金融、稅務與稽核紀錄不刪除。不會自動開啟既有控制或建立新排程。"} /></p>
     {!journal.ready && <p role="alert">原操作紀錄無法讀取或保存，禁止新清理；請由授權人員核對原收據。</p>}
     <fieldset disabled={locked} className="space-y-3">
-      <label>這次最多清理幾份（1–25）<Input aria-label="這次最多清理幾份（1–25）" value={limit} inputMode="numeric" autoComplete="off" onChange={e => { setLimit(e.target.value); setChecked(false); }} /></label>
-      <label className="block"><input aria-label="已核准這次有限人工清理" type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} />我已取得營運授權，核對告知期限與這次上限；金融、稅務與稽核紀錄不刪除</label>
+      <label><UiText id="copy.8390b5dda8e6aa23cea4" fallback={"這次最多清理幾份（1–25）"} /><Input aria-label="這次最多清理幾份（1–25）" value={limit} inputMode="numeric" autoComplete="off" onChange={e => { setLimit(e.target.value); setChecked(false); }} /></label>
+      <label className="block"><input aria-label="已核准這次有限人工清理" type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} /><UiText id="copy.52a956113fb054482cd9" fallback={"我已取得營運授權，核對告知期限與這次上限；金融、稅務與稽核紀錄不刪除"} /></label>
       <Button disabled={locked || !checked || validLimit(limit) === null} onClick={() => void execute()}>人工執行這次有限清理</Button>
     </fieldset>
     {journal.intent && <div aria-live="polite"><p>{unknownText}</p><p>原操作識別：{journal.intent.operationKey}；原上限：{journal.intent.limit} 份。</p><Button variant="outline" disabled={busy} onClick={() => void queryOriginal()}>只查原清理收據（不重送）</Button></div>}
-    <details><summary>既有應用控制（相容保留，不建立新排程）</summary>
-      {status.error || !status.data ? <p role="alert">既有控制狀態待確認，不假裝已啟用或已關閉。</p> : <>
-        <p>既有應用控制：{status.data.enabled ? '已允許既有任務' : '關閉'}。外部執行尚未確認，不代表文件已刪除。</p>
-        {status.data.externalBlockers.length > 0 && <p>既有執行條件待營運人員核對；這裡不建立或驗證外部排程。</p>}
+    <details><summary><UiText id="copy.611dfdb8f2f0e3acdbf8" fallback={"既有應用控制（相容保留，不建立新排程）"} /></summary>
+      {status.error || !status.data ? <p role="alert"><UiText id="copy.2241843abd59911d5ff0" fallback={"既有控制狀態待確認，不假裝已啟用或已關閉。"} /></p> : <>
+        <p>既有應用控制：{status.data.enabled ? '已允許既有任務' : '關閉'}<UiText id="copy.fd6b70e2d15830efc674" fallback={"。外部執行尚未確認，不代表文件已刪除。"} /></p>
+        {status.data.externalBlockers.length > 0 && <p><UiText id="copy.5fb5c85e50363ee6fcb5" fallback={"既有執行條件待營運人員核對；這裡不建立或驗證外部排程。"} /></p>}
         <fieldset disabled={locked || !status.data.enabled}>
           <label><input aria-label="確認關閉既有控制" type="checkbox" checked={legacyChecked} onChange={e => setLegacyChecked(e.target.checked)} />已核准關閉既有應用控制</label>
-          <Button disabled={locked || !status.data.enabled || !legacyChecked} onClick={() => void disableLegacy()}>關閉既有控制（不建立新排程）</Button>
+          <Button disabled={locked || !status.data.enabled || !legacyChecked} onClick={() => void disableLegacy()}><UiText id="copy.7ea2d20270aa30519146" fallback={"關閉既有控制（不建立新排程）"} /></Button>
         </fieldset>
       </>}
       <Button variant="outline" disabled={busy} onClick={() => { if (alive()) void status.refetch(); }}>重新讀取既有控制狀態</Button>

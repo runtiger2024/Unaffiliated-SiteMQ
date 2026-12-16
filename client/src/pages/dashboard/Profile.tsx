@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { starBossFeatureLabel } from "@/lib/starBossPresentation";
 import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
@@ -44,7 +45,7 @@ function ProfileContent() {
     <div className="space-y-6 [&_button]:min-h-12 [&_button]:text-base sm:[&_button]:min-h-9 sm:[&_button]:text-sm [&_input]:text-base [&_p]:text-base sm:[&_p]:text-sm [&_span]:text-base sm:[&_span]:text-sm">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">個人資料</h1>
-        <p className="text-muted-foreground">管理您的帳號資訊和偏好設定</p>
+        <p className="text-muted-foreground"><UiText id="copy.adb61296bef1051af848" fallback={"管理您的帳號資訊和偏好設定"} /></p>
       </div>
 
       <Tabs value={section} onValueChange={setSection} className="space-y-6">
@@ -61,7 +62,7 @@ function ProfileContent() {
 function AgentProfileEntries() {
   const query = trpc.public.clientFeatures.useQuery(undefined, { retry: false });
   const flags = readNewClientFeatures(query.isError ? null : query.data);
-  return <Card className="mb-5 rounded-[20px] border border-[#D6E6F5] bg-[#EBF4FC]"><CardContent className="flex flex-wrap items-center gap-5 p-5"><FeatureDecoration name="invite" /><div className="min-w-0 flex-1 space-y-3"><h2 className="text-xl font-black text-[#205080]">邀請好友・賺積分</h2><p>分享會員編號或邀請連結，好友註冊並使用集運服務後，依規則回饋積分折運費。</p><p className="text-sm text-muted-foreground">提現須有星星老闆資格，且限有效期間的新推薦回饋；資格、年費與排行榜都在邀請中心查看。</p><Link href="/dashboard/referral" className="inline-flex min-h-12 items-center rounded-xl bg-[#3D77A5] px-5 py-3 font-bold text-white">查看邀請好友與積分</Link></div></CardContent></Card>;
+  return <Card className="mb-5 rounded-[20px] border border-[#D6E6F5] bg-[#EBF4FC]"><CardContent className="flex flex-wrap items-center gap-5 p-5"><FeatureDecoration name="invite" /><div className="min-w-0 flex-1 space-y-3"><h2 className="text-xl font-black text-[#205080]">邀請好友・賺積分</h2><p><UiText id="copy.4a9650268ce00c38a880" fallback={"分享會員編號或邀請連結，好友註冊並使用集運服務後，依規則回饋積分折運費。"} /></p><p className="text-sm text-muted-foreground"><UiText id="copy.a78e32ded5aa2ce23343" fallback={"提現須有星星老闆資格，且限有效期間的新推薦回饋；資格、年費與排行榜都在邀請中心查看。"} /></p><Link href="/dashboard/referral" className="inline-flex min-h-12 items-center rounded-xl bg-[#3D77A5] px-5 py-3 font-bold text-white">查看邀請好友與積分</Link></div></CardContent></Card>;
 }
 
 // ─── Basic Profile Tab ───
@@ -156,8 +157,7 @@ function BasicProfileTab() {
                 <FileText className="h-3.5 w-3.5" />
                 發票資訊
               </Label>
-              <p className="text-xs text-muted-foreground mb-3">僅企業客戶需要填寫；自然人請保留空白。
-              </p>
+              <p className="text-xs text-muted-foreground mb-3"><UiText id="copy.c5438b2162c0c85b858a" fallback={"僅企業客戶需要填寫；自然人請保留空白。"} /></p>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -256,7 +256,7 @@ function BasicProfileTab() {
               </div>
               <div>
                 <p className="font-medium text-sm">收件人管理</p>
-                <p className="text-xs text-muted-foreground">建立集運單時可快速選用的完整收件人資料（姓名、電話、地址、身分證、統編）</p>
+                <p className="text-xs text-muted-foreground"><UiText id="copy.95f3f6bb13a3b9d39d8c" fallback={"建立集運單時可快速選用的完整收件人資料（姓名、電話、地址、身分證、統編）"} /></p>
               </div>
             </div>
             <a href="/dashboard/recipients">
@@ -361,7 +361,7 @@ export function InvoiceEmailEditor({ user }: { user: ReturnType<typeof useAuth>[
   // GET / late user updates do not replace an open or dirty draft.
   return <div className="space-y-2">
     <Label htmlFor="invoice-email-display">發票寄送 Email</Label>
-    <p className="text-xs text-muted-foreground">請填寫常用 Email，電子發票會寄到這裡。</p>
+    <p className="text-xs text-muted-foreground"><UiText id="copy.bcae625aab23efb111c5" fallback={"請填寫常用 Email，電子發票會寄到這裡。"} /></p>
     {!open ? <div className="flex items-center gap-2">
       <Input id="invoice-email-display" value={user?.effectiveInvoiceEmail ?? "尚未設定"} disabled className="bg-muted flex-1" />
       <Button type="button" variant="outline" size="sm" disabled={!ready} onClick={() => {
@@ -470,7 +470,7 @@ function SecurityTab() {
             <Lock className="h-5 w-5" />
             {t("修改密碼")}
           </CardTitle>
-          <CardDescription>若您記得目前密碼，可在此直接修改</CardDescription>
+          <CardDescription><UiText id="copy.fe2c6e7fc09a7d235ae0" fallback={"若您記得目前密碼，可在此直接修改"} /></CardDescription>
         </CardHeader>
         <CardContent className="max-w-md">
           {!showChangePassword ? (
@@ -654,7 +654,7 @@ function LineBindingCard() {
           <MessageCircle className="h-5 w-5 text-[#06C755]" />
           LINE 帳號綁定
         </CardTitle>
-        <CardDescription>管理 LINE 通知；重要進度請以通知中心與訂單紀錄為準</CardDescription>
+        <CardDescription><UiText id="copy.03a754046586892e3cd4" fallback={"管理 LINE 通知；重要進度請以通知中心與訂單紀錄為準"} /></CardDescription>
       </CardHeader>
       <CardContent>
         {lineStatus.isLoading || autoLinking ? (
@@ -663,7 +663,7 @@ function LineBindingCard() {
             {autoLinking ? "LINE 綁定中，請稍候..." : "載入中..."}
           </div>
         ) : lineStatus.isError ? (
-          <div className="space-y-3"><p role="status" className="text-muted-foreground">暫時無法確認 LINE 綁定狀態，請重新確認。</p><Button variant="outline" onClick={() => lineStatus.refetch()}>重新確認 LINE 綁定</Button></div>
+          <div className="space-y-3"><p role="status" className="text-muted-foreground"><UiText id="copy.f0154d64063c7ad4a463" fallback={"暫時無法確認 LINE 綁定狀態，請重新確認。"} /></p><Button variant="outline" onClick={() => lineStatus.refetch()}><UiText id="copy.021cb18877bf2228fee6" fallback={"重新確認 LINE 綁定"} /></Button></div>
         ) : linked ? (
           <div className="space-y-4 max-w-md">
             <div className="flex items-center gap-3 p-3 rounded-lg bg-[#06C755]/10 border border-[#06C755]/20">
@@ -690,15 +690,11 @@ function LineBindingCard() {
                 解除綁定
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
-              已綁定 LINE。訊息接收仍受 LINE 與通知設定影響，請在通知中心查看完整進度。
-            </p>
+            <p className="text-xs text-muted-foreground"><UiText id="copy.c59c20a855488b9b3645" fallback={"已綁定 LINE。訊息接收仍受 LINE 與通知設定影響，請在通知中心查看完整進度。"} /></p>
           </div>
         ) : (
           <div className="space-y-4 max-w-md">
-            <p className="text-sm text-muted-foreground">
-              尚未綁定 LINE。綁定後可接收物流提醒；包裹、集運與付款資訊仍可在通知中心查看。
-            </p>
+            <p className="text-sm text-muted-foreground"><UiText id="copy.18e7ec91fa27851c09fa" fallback={"尚未綁定 LINE。綁定後可接收物流提醒；包裹、集運與付款資訊仍可在通知中心查看。"} /></p>
             {lineLoginUrl.data?.configured ? (
               <Button
                 onClick={() => {
@@ -710,9 +706,7 @@ function LineBindingCard() {
                 綁定 LINE 帳號
               </Button>
             ) : (
-              <div className="p-3 rounded-lg bg-muted text-sm text-muted-foreground">
-                LINE 綁定暫時無法使用，請聯絡小跑豬客服。
-              </div>
+              <div className="p-3 rounded-lg bg-muted text-sm text-muted-foreground"><UiText id="copy.197a1a07c51baa4000b3" fallback={"LINE 綁定暫時無法使用，請聯絡小跑豬客服。"} /></div>
             )}
           </div>
         )}

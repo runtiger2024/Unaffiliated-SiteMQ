@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { hasPrimaryCancellation, shipmentPrimaryStatus, type ShipmentCancellationDisplay } from "@shared/shipmentCancellationDisplay";
 import { useEffect, useRef, useState } from "react";
 import { trpc } from "../trpc";
@@ -55,10 +56,10 @@ const eventLabels: Record<string, string> = { SUBMITTED: "憑證已送出", LEGA
 export function ProofReviewView({ review }: { review: PaymentProofReview }) {
   return (<section aria-label="核款進度" className="space-y-3 border rounded-lg p-4 text-sm">
     <h3 className="font-semibold">核款進度</h3><p>{proofStates[review.displayState] ?? proofStates.UNKNOWN}</p>
-    {["WAITING_REVIEW", "REVIEWING"].includes(review.displayState) && (<p>仍須人工核對，請勿重複轉帳。</p>)}
+    {["WAITING_REVIEW", "REVIEWING"].includes(review.displayState) && (<p><UiText id="copy.fccb798c5713761a3af7" fallback={"仍須人工核對，請勿重複轉帳。"} /></p>)}
     {review.reasonCode && review.customerReason && (<p>{review.customerReason}</p>)}
     <p>本次憑證送出：{formatShipmentInstant(review.submittedAt) ?? "未提供"}</p><p>核款最後異動：{formatShipmentInstant(review.lastUpdatedAt) ?? "未提供"}</p>
-    {["WAITING_REVIEW", "REVIEWING"].includes(review.displayState) && (<p>目前等待時間：{Number.isFinite(review.waitingAgeSeconds) && review.waitingAgeSeconds !== null && review.waitingAgeSeconds >= 0 ? `${Math.floor(review.waitingAgeSeconds / 60)} 分鐘` : "未知"}（依目前取得資料，非核款承諾）</p>)}
+    {["WAITING_REVIEW", "REVIEWING"].includes(review.displayState) && (<p>目前等待時間：{Number.isFinite(review.waitingAgeSeconds) && review.waitingAgeSeconds !== null && review.waitingAgeSeconds >= 0 ? `${Math.floor(review.waitingAgeSeconds / 60)} 分鐘` : "未知"}<UiText id="copy.34051202d2e0ef9d27ef" fallback={"（依目前取得資料，非核款承諾）"} /></p>)}
     {review.history.length ? (<ol className="space-y-3">{review.history.filter(event => eventLabels[event.eventType]).map(event => (<li key={event.id}><p>{eventLabels[event.eventType]}：{formatShipmentInstant(event.originalSubmittedAt ?? event.createdAt) ?? "時間未提供"}</p>{event.reasonCode && event.customerReason && (<p>{event.customerReason}</p>)}{event.proofUrl && /^https:\/\//.test(event.proofUrl) && (<PackagePhoto candidates={[{ uri: event.proofUrl, kind: "product", caption: "付款憑證原件" ,},]} className="max-w-xs" />)}</li>))}</ol> ): (<p>較早憑證紀錄未提供。</p>)}
   </section>);
 }
@@ -116,6 +117,6 @@ export function ScopedProofPanel({ id, revision, paymentMethod, packingPending,b
       const selected = event.target.files?.[0] ?? null;
       if (selected && (!["image/jpeg", "image/png", "image/heic"].includes(selected.type) || selected.size > 5 * 1024 * 1024)) { setFile(null); event.target.value = ""; setError("請使用5MB以內的JPEG、PNG或HEIC圖片。"); return; }
       setFile(selected); setError("");
-    }} /><button type="button" aria-label="選擇轉帳憑證" aria-describedby="shipment-proof-file-help" disabled={state !== "not_sent" || progress.pending || latest.pending} onClick={() => { if (current() && !lock.current && state === "not_sent") fileRef.current?.click(); }} className="block w-full max-w-lg rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"><img src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663310428667/HfvrdevUQzkkmIHa.png" alt="選擇轉帳憑證" width={1000} height={160} className="h-auto w-full" /></button><p id="shipment-proof-file-help">JPEG、PNG 或 HEIC，5MB 以內。</p>{file && (<p role="status" className="break-all">已選擇：{file.name}</p>)}<p>上傳不代表核款完成；請勿重複轉帳。</p><Button type="button" busy={state === "submitting" || state === "checking"} disabled={!file || state !== "not_sent" || progress.pending || latest.pending} onClick={() => { void submit(); }}>送出憑證</Button></section>)}
+    }} /><button type="button" aria-label="選擇轉帳憑證" aria-describedby="shipment-proof-file-help" disabled={state !== "not_sent" || progress.pending || latest.pending} onClick={() => { if (current() && !lock.current && state === "not_sent") fileRef.current?.click(); }} className="block w-full max-w-lg rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"><img src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663310428667/HfvrdevUQzkkmIHa.png" alt="選擇轉帳憑證" width={1000} height={160} className="h-auto w-full" /></button><p id="shipment-proof-file-help">JPEG、PNG 或 HEIC，5MB 以內。</p>{file && (<p role="status" className="break-all">已選擇：{file.name}</p>)}<p><UiText id="copy.eefe865f81831b9ad02b" fallback={"上傳不代表核款完成；請勿重複轉帳。"} /></p><Button type="button" busy={state === "submitting" || state === "checking"} disabled={!file || state !== "not_sent" || progress.pending || latest.pending} onClick={() => { void submit(); }}>送出憑證</Button></section>)}
   </div>);
 }

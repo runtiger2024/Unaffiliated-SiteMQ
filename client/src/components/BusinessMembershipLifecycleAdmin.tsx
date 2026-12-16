@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState } from "react";
 import type { CreateTRPCReact } from "@trpc/react-query";
 import { trpc } from "@/lib/trpc";
@@ -21,6 +22,7 @@ import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import { formatMoneyCents } from "@/lib/money";
 import { useCoinAdminPullRefresh } from "./CoinOperationsAdmin";
+import { AdminActionBar, AdminRecordShell, AdminRuleHelp, AdminWorkSections, useAdminLeaveGuard } from "./admin/AdminWorkspaces";
 const api = (
   trpc as unknown as {
     businessMembership: CreateTRPCReact<BusinessMembershipRouter, unknown>;
@@ -41,12 +43,14 @@ export function BusinessMembershipLifecycleAdmin({
   beforeOperation,
   pullBlocked,
   pullBlockedRef,
+  onWorkspaceState,
 }: {
   accountId: number;
   onInspect: (a: MembershipApplication) => void;
   beforeOperation: () => Promise<void>;
   pullBlocked?: () => boolean;
   pullBlockedRef?: { current: (() => boolean) | null };
+  onWorkspaceState?: (state: { dirty: boolean; busy: boolean; pending: boolean }) => void;
 }) {
   const scope = useRef(getWebSession()),
     alive = useRef(true),
@@ -77,6 +81,12 @@ export function BusinessMembershipLifecycleAdmin({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const cannotLeave = busy || !!pending || !!bankPending || storageFailed;
+  const canLeaveRecord = useAdminLeaveGuard(dirty, cannotLeave);
+  useEffect(() => {
+    onWorkspaceState?.({ dirty, busy, pending: !!pending || !!bankPending || storageFailed });
+  }, [dirty, busy, pending, bankPending, storageFailed, onWorkspaceState]);
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   const list = api.adminLifecycle.useQuery(
@@ -174,6 +184,7 @@ export function BusinessMembershipLifecycleAdmin({
     if (sessionStorage.getItem(storageKey)) throw new Error("原操作鎖無法清除");
     pendingRef.current = null;
     setPending(null);
+    setDirty(false);
     setMessage(
       r.result?.refund?.state === "COMPLETED"
         ? "原銀行退款證據已確認；僅停用商業權益，不更改會員帳號或歷史交易。"
@@ -224,6 +235,10 @@ export function BusinessMembershipLifecycleAdmin({
       )
     )
       return;
+    if (kind === "REFUND_REVIEW" && !window.confirm(decision === "APPROVE"
+      ? "確認核准此筆必要例外退費？此步驟只核准，不代表銀行已退款。"
+      : "確認拒絕此筆退費申請並保留原因？")) return;
+    if (kind === "REFUND_COMPLETE" && !window.confirm("確認依原銀行證據核對此筆退款完成？缺少權威證據仍保持結果待確認，不會發出銀行付款指令。")) return;
     const p: Pending = { accountId, kind, operationKey: crypto.randomUUID() },
       a = selected.application,
       r = selected.refund;
@@ -357,6 +372,7 @@ export function BusinessMembershipLifecycleAdmin({
       throw new Error("原銀行證據操作鎖無法清除");
     bankPendingRef.current = null;
     setBankPending(null);
+    setDirty(false);
     setMessage("原待確認退款的銀行證據已保存，請查原退款操作收據完成核實。");
   }
   async function reconcileBankEvidence() {
@@ -488,23 +504,23 @@ export function BusinessMembershipLifecycleAdmin({
       className="min-w-0 space-y-4 border rounded p-3 sm:p-4 [overflow-wrap:anywhere] [&_button]:max-w-full [&_button]:h-auto [&_button]:shrink [&_input]:min-w-0 [&_textarea]:min-w-0"
       aria-label="商業會員生命週期管理"
     >
-      <h3 className="text-xl font-bold">商業會員生效／到期與必要例外退費</h3>
+      <div hidden={!!a} inert={a ? true : undefined} className="space-y-4">
+      <h3 className="text-xl font-bold"><UiText id="copy.62950d7d78bd0d4478c6" fallback={"商業會員生效／到期與必要例外退費"} /></h3>
       <p>
         可信服務端時間：{list.data?.serverNow ?? "讀取中"}
         ；起日含、迄日不含。即將到期為30天內。本頁沒有批量變更、自動續扣或到期自動退款。
       </p>
-      <p>
-        停用僅停商業優惠，不停一般會員帳號；既有付款、報價收據與歷史幣不回改。開通後原則不接受任意退費，但依法解除／終止／退款或未依約提供服務之權利保留。
-      </p>
+      <AdminRuleHelp title="本期權益與退費規則"><p><UiText id="copy.e22b2af6005268c07eea" fallback={"停用僅停商業優惠，不停一般會員帳號；既有付款、報價收據與歷史幣不回改。開通後原則不接受任意退費，但依法解除／終止／退款或未依約提供服務之權利保留。"} /></p></AdminRuleHelp>
       <div className="flex gap-3 flex-wrap">
-        <Label className="block w-full min-w-0">
-          搜尋會員編號／申請ID／期別
-          <Input
+        <Label className="block w-full min-w-0"><UiText id="copy.7cb94c7d2d4bae022d02" fallback={"搜尋會員編號／申請ID／期別"} /><Input
             value={search}
+            disabled={cannotLeave}
             onChange={e => {
+              if (!canLeaveRecord()) return;
               setSearch(e.target.value);
               setOffset(0);
               setSelected(null);
+              setDirty(false);
             }}
           />
         </Label>
@@ -513,10 +529,13 @@ export function BusinessMembershipLifecycleAdmin({
           <select
             className="block w-full min-w-0 max-w-full min-h-11 border rounded p-2"
             value={filter}
+            disabled={cannotLeave}
             onChange={e => {
+              if (!canLeaveRecord()) return;
               setFilter(e.target.value as typeof filter);
               setOffset(0);
               setSelected(null);
+              setDirty(false);
             }}
           >
             <option value="ALL">全部</option>
@@ -529,7 +548,7 @@ export function BusinessMembershipLifecycleAdmin({
         </Label>
       </div>
       {list.error ? (
-        <p role="alert">名單讀取失敗，停止寫入：{list.error.message}</p>
+        <p role="alert"><UiText id="copy.64ded825caeadf5d91e2" fallback={"名單讀取失敗，停止寫入："} />{list.error.message}</p>
       ) : null}
       {list.data?.items.map(item => (
         <article
@@ -550,9 +569,12 @@ export function BusinessMembershipLifecycleAdmin({
           </p>
           <Button
             variant="outline"
-            disabled={busy || !!list.error || list.isFetching || !loaded}
+            disabled={busy || !!list.error || list.isFetching || !loaded || storageFailed}
             onClick={() => {
+              if (selected?.application.id === item.application.id) return;
+              if (selected && !canLeaveRecord()) return;
               setSelected(item);
+              setDirty(false);
               setReason("");
               setEvidence("");
               setBankReference(
@@ -562,14 +584,14 @@ export function BusinessMembershipLifecycleAdmin({
               setSettledAt("");
             }}
           >
-            檢視此期／單筆受控操作
+            開啟案件並處理本期權益
           </Button>
           <Button variant="outline" onClick={() => onInspect(item.application)}>
             檢視原條款與核款快照
           </Button>
         </article>
       ))}
-      <p>符合 {list.data?.total ?? 0} 筆；每頁25筆</p>
+      <p>符合 {list.data?.total ?? "讀取中"} 筆；每頁25筆</p>
       <div className="flex flex-wrap gap-3">
         <Button
           variant="outline"
@@ -586,21 +608,18 @@ export function BusinessMembershipLifecycleAdmin({
           下一頁
         </Button>
       </div>
+      </div>
       {a ? (
-        <section className="border rounded p-4 space-y-3">
-          <h4>
-            單筆會員 #{a.accountId}／{a.snapshot.revision}／v{a.version}
-          </h4>
+        <AdminRecordShell title={`會員 #${a.accountId} · 本期權益與必要退費`}
+          summary={`原申請 ${a.id} · ${a.snapshot.revision ?? "歷史未設定"} · v${a.version} · ${a.status} · 退費：${r?.state ?? "無申請"}`}
+          dirty={dirty} blocked={cannotLeave}
+          onBack={() => { setSelected(null); setDirty(false); }}>
           <p>
             原期間 {a.startsAt ?? "未開通"} ～ {a.endsAt ?? "未開通"}；原已核款{" "}
-            NT${formatMoneyCents(a.review?.confirmedAmountCents ?? 0)}。
-            此流程僅原人工銀行年費，不可借用物流／商城付款或小豬幣。
-          </p>
-          <Label className="block">
-            停用／例外退費／審核與銀行核對原因
-            <Textarea
+            {a.review ? `NT$${formatMoneyCents(a.review.confirmedAmountCents)}` : "尚無核款紀錄"}<UiText id="copy.72c0e0f0026afd9bc301" fallback={"。 此流程僅原人工銀行年費，不可借用物流／商城付款或小豬幣。"} /></p>
+          <Label className="block"><UiText id="copy.e42074193d46845c5d4c" fallback={"停用／例外退費／審核與銀行核對原因"} /><Textarea
               value={reason}
-              onChange={e => setReason(e.target.value)}
+              onChange={e => { setReason(e.target.value); setDirty(true); }}
               disabled={
                 pending?.kind === "REFUND_COMPLETE"
                   ? busy || storageFailed || !!list.error || list.isFetching
@@ -608,21 +627,25 @@ export function BusinessMembershipLifecycleAdmin({
               }
             />
           </Label>
+          <AdminWorkSections label="會員本期案件內容" initial="benefits" disabled={busy} sections={[
+          { id: "benefits", label: "本期權益", content: <>
+          <p>本期年費 {a.snapshot.annualFeeCents ?? "未設定"} 分；有效天數 {a.snapshot.validityDays ?? "未設定"}；運費減免 {a.snapshot.discountBps ?? "未設定"} 基點</p>
+          <p className="whitespace-pre-wrap">本期條款：{a.snapshot.termsText ?? "歷史未留存"}</p>
+          <Button variant="outline" onClick={() => onInspect(a)}>檢視原條款與核款快照</Button>
+          <AdminActionBar status="僅停用本期商業權益，不停用會員帳號，也不自動退費。">
+            <Button disabled={blocked || a.status !== "APPROVED"} onClick={() => void run("DISABLE")}>僅停用此期商業權益</Button>
+          </AdminActionBar>
+          </> },
+          { id: "refund", label: "必要退費與審核", content: <>
           <Label className="block">
             原來源申請或證據參照
             <Input
               value={evidence}
-              onChange={e => setEvidence(e.target.value)}
+              onChange={e => { setEvidence(e.target.value); setDirty(true); }}
               disabled={blocked}
             />
           </Label>
-          <div className="flex gap-3 flex-wrap">
-            <Button
-              disabled={blocked || a.status !== "APPROVED"}
-              onClick={() => void run("DISABLE")}
-            >
-              僅停用此期商業權益
-            </Button>
+          <AdminActionBar status="登錄退費申請與核准皆不代表銀行已退款。">
             <Button
               variant="outline"
               disabled={
@@ -632,10 +655,8 @@ export function BusinessMembershipLifecycleAdmin({
                 evidence.trim().length < 8
               }
               onClick={() => void run("REFUND_REQUEST")}
-            >
-              登錄原來源必要例外退費申請
-            </Button>
-          </div>
+            ><UiText id="copy.94da7e0aee38f5b00816" fallback={"登錄原來源必要例外退費申請"} /></Button>
+          </AdminActionBar>
           {r ? (
             <>
               <p>
@@ -644,9 +665,8 @@ export function BusinessMembershipLifecycleAdmin({
               </p>
               <p>
                 原來源 {r.source.bankReference}；原因 {r.reason}；證據{" "}
-                {r.evidenceReference}。審核核准不代表銀行已退款。
-              </p>
-              <div className="flex gap-3">
+                {r.evidenceReference}<UiText id="copy.0b2279c0c8ae959e0ea5" fallback={"。審核核准不代表銀行已退款。"} /></p>
+              <AdminActionBar status="核准只記錄審核結果；銀行完成請另選銀行證據與完成。">
                 <Button
                   disabled={blocked || r.state !== "REQUESTED"}
                   onClick={() => void run("REFUND_REVIEW", "APPROVE")}
@@ -660,7 +680,14 @@ export function BusinessMembershipLifecycleAdmin({
                 >
                   拒絕此申請並留原因
                 </Button>
-              </div>
+              </AdminActionBar>
+            </>
+          ) : null}
+          </> },
+          { id: "bank", label: "銀行證據與完成", content: <>
+            {!r ? <p>尚無退費申請，不能核對銀行完成。</p> : r.state !== "APPROVED" && r.state !== "COMPLETED" ? <p>退費尚未核准，不能登錄銀行完成。</p> : null}
+            {r ? (<>
+              <p>退費 {r.id} · {r.state} · 原年費 {r.amountCents} 分；原來源 {r.source.bankReference}</p>
               {r.state === "APPROVED" ? (
                 <>
                   <Label className="block">
@@ -668,31 +695,26 @@ export function BusinessMembershipLifecycleAdmin({
                     <Input
                       value={bankReference}
                       disabled={busy || pending?.kind === "REFUND_COMPLETE"}
-                      onChange={e => setBankReference(e.target.value)}
+                      onChange={e => { setBankReference(e.target.value); setDirty(true); }}
                     />
                   </Label>
-                  <Label className="block">
-                    原銀行退款對帳檔 SHA256（64位小寫）
-                    <Input
+                  <Label className="block"><UiText id="copy.a310b3e6b48247d55463" fallback={"原銀行退款對帳檔 SHA256（64位小寫）"} /><Input
                       value={statement}
                       disabled={busy}
-                      onChange={e => setStatement(e.target.value)}
+                      onChange={e => { setStatement(e.target.value); setDirty(true); }}
                     />
                   </Label>
-                  <Label className="block">
-                    銀行實際完成時間（含時區，如 2026-12-15T09:00:00+08:00）
-                    <Input
+                  <Label className="block"><UiText id="copy.00dba324ba53727b9dde" fallback={"銀行實際完成時間（含時區，如 2026-12-15T09:00:00+08:00）"} /><Input
                       value={settledAt}
                       disabled={busy}
-                      onChange={e => setSettledAt(e.target.value)}
+                      onChange={e => { setSettledAt(e.target.value); setDirty(true); }}
                     />
                   </Label>
-                  <p>
-                    僅人工核對原銀行已完成且精確 {r.amountCents} 分、原末五碼{" "}
+                  <p><UiText id="copy.9fcb8e2866ab021ecfe6" fallback={"僅人工核對原銀行已完成且精確 "} />{r.amountCents} 分、原末五碼{" "}
                     {r.source.accountLast5} 的證據後登錄。缺權威保持
                     UNKNOWN；不會發出任何銀行付款指令。
                   </p>
-                  <div className="flex gap-3 flex-wrap">
+                  <AdminActionBar status="保存銀行證據與確認完成為不同操作；缺少權威證據請查原紀錄，勿重送。">
                     <Button
                       variant="outline"
                       disabled={
@@ -716,16 +738,12 @@ export function BusinessMembershipLifecycleAdmin({
                           ? savePendingBankEvidence()
                           : run("BANK_EVIDENCE"))
                       }
-                    >
-                      保存已核對銀行證據（不代表完成）
-                    </Button>
+                    ><UiText id="copy.6aac2c27113df8614ba0" fallback={"保存已核對銀行證據（不代表完成）"} /></Button>
                     <Button
                       disabled={blocked || bankReference.length < 8}
                       onClick={() => void run("REFUND_COMPLETE")}
-                    >
-                      依原銀行證據確認完成／無證據待確認
-                    </Button>
-                  </div>
+                    ><UiText id="copy.b8b7f904e8d412bed193" fallback={"依原銀行證據確認完成／無證據待確認"} /></Button>
+                  </AdminActionBar>
                 </>
               ) : null}
               {r.completion ? (
@@ -736,24 +754,28 @@ export function BusinessMembershipLifecycleAdmin({
               ) : null}
             </>
           ) : null}
-        </section>
+          </> },
+          { id: "history", label: "原審核與完成紀錄", content: <>
+            {r ? <><p>申請時間：{r.requestedAt}；申請人員：#{r.requestedBy}</p>
+              <p className="whitespace-pre-wrap">原退費原因：{r.reason}；證據：{r.evidenceReference}</p>
+              {r.review ? <p>審核：{r.review.decision} · #{r.review.adminId} · {r.review.at} · {r.review.reason}</p> : <p>尚無退費審核紀錄。</p>}
+              {r.completion ? <p>銀行已核實完成：{r.completion.bankReference} · {r.completion.settledAt} · 證據 {r.completion.statementSha256}</p> : <p>尚無銀行完成紀錄；核准不代表已退款。</p>}
+            </> : <p>尚無退費紀錄。</p>}
+          </> },
+          ]} />
+        </AdminRecordShell>
       ) : null}
       {pending ? (
-        <div role="status">
-          原 {pending.kind} 操作待確認：{pending.operationKey}
-          。不得更換識別重送。
+        <AdminActionBar status={`原 ${pending.kind} 操作待確認：${pending.operationKey}。不得更換識別重送。`}>
           <Button
             variant="outline"
             disabled={busy}
             onClick={() => void reconcile()}
-          >
-            查原操作收據／原退款證據
-          </Button>
-        </div>
+          ><UiText id="copy.cc83f4f2f62e937a6ae5" fallback={"查原操作收據／原退款證據"} /></Button>
+        </AdminActionBar>
       ) : null}
       {bankPending ? (
-        <div role="status">
-          原銀行證據登錄待確認：{bankPending.operationKey}。不得更換識別重送。
+        <AdminActionBar status={`原銀行證據登錄待確認：${bankPending.operationKey}。不得更換識別重送。`}>
           <Button
             variant="outline"
             disabled={busy}
@@ -761,7 +783,7 @@ export function BusinessMembershipLifecycleAdmin({
           >
             查原銀行證據登錄收據
           </Button>
-        </div>
+        </AdminActionBar>
       ) : null}
       {message ? <p role="status">{message}</p> : null}
       {error ? <p role="alert">{error}</p> : null}

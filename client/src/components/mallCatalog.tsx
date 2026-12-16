@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { Link } from 'wouter';
 import type { CatalogSort, DeliveryMode, MallProductDTO, SaleMode } from '@shared/mall';
 import { twdToCents } from '@shared/mall';
@@ -64,7 +65,7 @@ export function MallCatalogCard({ product }: { product: MallProductDTO }) {
       {warehouse.original && <div className="flex flex-wrap items-center gap-1 text-xs"><del className="mall-original-price" aria-label="送倉原價">{warehouse.original}</del><Badge variant="outline">活動價</Badge></div>}
       <div className="text-xs text-muted-foreground">直送台灣 {direct.text}{direct.amount ? ' 起' : ''}</div>
       {direct.original && <div className="text-xs text-muted-foreground"><del aria-label="直送原價">{direct.original}</del>・活動價</div>}
-      <p className="text-xs font-medium text-primary">選規格 · 查看詳情 →</p>
+      <p className="text-xs font-medium text-primary"><UiText id="copy.d5bef233251239671452" fallback={"選規格 · 查看詳情 →"} /></p>
     </div>
   </Link>;
 }

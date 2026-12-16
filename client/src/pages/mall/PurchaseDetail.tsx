@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -21,5 +22,5 @@ export function PurchaseDetail({orderId,management=false}:{orderId:number;manage
     finally {lock.current=false;if(isCurrentWebSession(scope))setBusy(false);}
   }
   if(!isCurrentWebSession(scope))return null;
-  return <section className="space-y-3 rounded-xl border p-4" aria-label="購買明細附件"><h3>購買明細／對帳附件</h3><p>從原快照取得規格、數量、單價、配送、折抵與含費實付；非發票，不改寫已開立內容。附件含私人收件資料，請確認分享對象。</p><div className="flex flex-wrap gap-3"><Button variant="outline" disabled={busy} onClick={()=>void open(false)}>下載購買明細</Button><Button variant="outline" disabled={busy} onClick={()=>void open(true)}>分享購買明細</Button></div>{text && <details><summary>核對原明細文字</summary><pre className="whitespace-pre-wrap break-words text-sm">{text}</pre></details>}{message && <p role="status">{message}</p>}</section>;
+  return <section className="space-y-3 rounded-xl border p-4" aria-label="購買明細附件"><h3>購買明細／對帳附件</h3><p><UiText id="copy.242a47bc80a6edc9364c" fallback={"從原快照取得規格、數量、單價、配送、折抵與含費實付；非發票，不改寫已開立內容。附件含私人收件資料，請確認分享對象。"} /></p><div className="flex flex-wrap gap-3"><Button variant="outline" disabled={busy} onClick={()=>void open(false)}>下載購買明細</Button><Button variant="outline" disabled={busy} onClick={()=>void open(true)}>分享購買明細</Button></div>{text && <details><summary>核對原明細文字</summary><pre className="whitespace-pre-wrap break-words text-sm">{text}</pre></details>}{message && <p role="status">{message}</p>}</section>;
 }

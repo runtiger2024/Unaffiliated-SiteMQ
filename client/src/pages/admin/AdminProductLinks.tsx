@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { ensureHttps } from "@/lib/utils";
@@ -24,7 +25,7 @@ function AdminProductLinksContent() {
   const [search, setSearch] = useState("");
   const [copiedId, setCopiedId] = useState<number | null>(null);
 
-  const { data, isLoading } = trpc.admin.packages.listWithUrl.useQuery(
+  const { data, isLoading, isError } = trpc.admin.packages.listWithUrl.useQuery(
     { page, limit: 50, search: search || undefined }
   );
 
@@ -49,13 +50,12 @@ function AdminProductLinksContent() {
           <Link2 className="h-6 w-6 text-blue-600" />
           商品連結一覽
         </h1>
-        <p className="text-muted-foreground mt-1">
-          列出所有客戶填寫了商品連結的包裹，共 <span className="font-semibold text-foreground">{total}</span> 筆
+        <p className="text-muted-foreground mt-1"><UiText id="copy.8101ad4684bc4f3ea93b" fallback={"列出所有客戶填寫了商品連結的包裹，共 "} /><span className="font-semibold text-foreground">{total}</span> 筆
         </p>
       </div>
 
       {/* Search */}
-      <div className="relative max-w-md">
+      <div className="sticky top-0 z-10 rounded-lg bg-background py-2 relative max-w-md">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           className="pl-9"
@@ -70,6 +70,8 @@ function AdminProductLinksContent() {
         <div className="flex items-center justify-center py-16">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
+      ) : isError ? (
+        <p role="alert" className="text-sm">商品連結讀取失敗，請稍後再試。</p>
       ) : items.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground">
           <Link2 className="h-10 w-10 mx-auto mb-3 opacity-30" />
@@ -138,13 +140,13 @@ function AdminProductLinksContent() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-6 px-2 text-xs"
+                        className="min-h-11 px-2 text-xs"
                         onClick={() => handleCopy(pkg.id, pkg.productUrl)}
                       >
                         {copiedId === pkg.id ? (
                           <><Check className="h-3 w-3 mr-1 text-green-600" />已複製</>
                         ) : (
-                          <><Copy className="h-3 w-3 mr-1" />複製</>
+                          <><Copy className="h-3 w-3 mr-1" />複製商品連結</>
                         )}
                       </Button>
                     </div>

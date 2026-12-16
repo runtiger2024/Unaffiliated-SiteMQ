@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -134,7 +135,7 @@ function AdminNotesContent() {
             <StickyNote className="h-6 w-6 text-muted-foreground" />
           </div>
           <p className="text-sm font-medium">暫無筆記</p>
-          <p className="text-xs text-muted-foreground mt-1">用戶發布的筆記將顯示在這裡</p>
+          <p className="text-xs text-muted-foreground mt-1"><UiText id="copy.e442559aaa48ede612b9" fallback={"用戶發布的筆記將顯示在這裡"} /></p>
         </div>
       )}
 
@@ -173,7 +174,7 @@ function AdminNotesContent() {
         open={deleteId !== null}
         onOpenChange={(o) => !o && setDeleteId(null)}
         title="刪除筆記"
-        description="確定要刪除這篇筆記嗎？此操作無法復原。"
+        description={<UiText id="copy.08d2ac192345aba10399" fallback={"確定要刪除這篇筆記嗎？此操作無法復原。"} />}
         confirmLabel="刪除"
         onConfirm={() => deleteId !== null && deleteMutation.mutate({ id: deleteId })}
       />

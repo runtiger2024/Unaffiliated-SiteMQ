@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -119,7 +120,7 @@ function ScopedCashWallet1211({
   if (!current())
     return (
       <section className="cash1211">
-        <p role="status">登入身分已變更，請重新確認。</p>
+        <p role="status"><UiText id="copy.542486b50fa63f4018c8" fallback={"登入身分已變更，請重新確認。"} /></p>
       </section>
     );
   return (
@@ -130,9 +131,7 @@ function ScopedCashWallet1211({
           重新讀取現金資料
         </button>
       </header>
-      <p>
-        已核准的溢繳款可抵用下一張已核價、未付的集運單運費。現金與積分分開計算，不提供儲值、提款或轉出。
-      </p>
+      <p><UiText id="copy.606600cd6e131d948d18" fallback={"已核准的溢繳款可抵用下一張已核價、未付的集運單運費。現金與積分分開計算，不提供儲值、提款或轉出。"} /></p>
       <div aria-live="polite">
         <p>台幣可用餘額</p>
         <p className="cash1211-amount">
@@ -162,7 +161,7 @@ function ScopedCashWallet1211({
       {!operations ? (
         <p>{busy ? "載入現金交易紀錄…" : "尚未取得現金交易紀錄"}</p>
       ) : !operations.data.length ? (
-        <p>尚無新現金交易紀錄；此處不代替舊積分紀錄。</p>
+        <p><UiText id="copy.5f50821f120ad6aa657f" fallback={"尚無新現金交易紀錄；此處不代替舊積分紀錄。"} /></p>
       ) : (
         <ul className="cash1211-ledger">
           {operations.data.map(row => (

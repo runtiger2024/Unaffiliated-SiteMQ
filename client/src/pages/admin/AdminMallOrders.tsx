@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { getWebSession, subscribeWebSession } from "@/lib/v402W0/session";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
@@ -22,7 +23,11 @@ const procurementOrderStatuses = orderStatuses;
 const procurementPaymentStatuses = paymentStatuses;
 
 export default function AdminMallOrders() {
-  const session=useSyncExternalStore(subscribeWebSession,getWebSession,getWebSession);
+  const session = useSyncExternalStore(
+    subscribeWebSession,
+    getWebSession,
+    getWebSession
+  );
   return (
     <AdminDashboardLayout>
       <AdminMallOrdersContent key={session.epoch} />
@@ -38,7 +43,9 @@ export function AdminMallOrdersContent() {
     MallPaymentStatus | undefined
   >();
   const [detailId, setDetailId] = useState<number | null>(null);
-  const [sort, setSort] = useState<"created_desc" | "waiting_oldest">("created_desc");
+  const [sort, setSort] = useState<"created_desc" | "waiting_oldest">(
+    "created_desc"
+  );
   const input = useMemo(
     () => ({
       page,
@@ -62,7 +69,12 @@ export function AdminMallOrdersContent() {
   );
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <a href="/admin/reconciliation" className="inline-flex items-center rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent">唯讀對帳（集中入口）</a>
+      <a
+        href="/admin/reconciliation"
+        className="inline-flex items-center rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent"
+      >
+        唯讀對帳（集中入口）
+      </a>
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
@@ -70,13 +82,17 @@ export function AdminMallOrdersContent() {
             商城訂單管理
           </h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            核對銀行轉帳、客服附加費、採購訂單與分批配送進度。
+            <UiText
+              id="copy.0d10e8c3186ca7c159e7"
+              fallback={"核對銀行轉帳、客服附加費、採購訂單與分批配送進度。"}
+            />
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="outline"
             className={actionClass}
+            disabled={detailId !== null}
             onClick={() => {
               setPaymentStatus("REVIEWING");
               setStatus(undefined);
@@ -119,14 +135,16 @@ export function AdminMallOrdersContent() {
           <OrderDetail
             key={detailId}
             id={detailId}
+            deliveryDetails={
+              detailTracking.data ? (
+                <OrderItemTrackingDetails groups={detailTracking.data.groups} />
+              ) : null
+            }
             back={() => {
               setDetailId(null);
               void query.refetch();
             }}
           />
-          {detailTracking.data && (
-            <OrderItemTrackingDetails groups={detailTracking.data.groups} />
-          )}
         </>
       ) : (
         <>
@@ -158,7 +176,9 @@ export function AdminMallOrdersContent() {
               label="基本款狀態／待核款"
               value={paymentStatus ?? "all"}
               onChange={value => {
-                setPaymentStatus(procurementPaymentStatuses.find(s => s === value));
+                setPaymentStatus(
+                  procurementPaymentStatuses.find(s => s === value)
+                );
                 setPage(1);
               }}
             >
@@ -169,9 +189,23 @@ export function AdminMallOrdersContent() {
                 </option>
               ))}
             </Choice>
-            <Choice label="排序" value={sort} onChange={value => { setSort(value === "waiting_oldest" ? "waiting_oldest" : "created_desc"); setPage(1); }}>
+            <Choice
+              label="排序"
+              value={sort}
+              onChange={value => {
+                setSort(
+                  value === "waiting_oldest" ? "waiting_oldest" : "created_desc"
+                );
+                setPage(1);
+              }}
+            >
               <option value="created_desc">原建立順序（新到舊）</option>
-              <option value="waiting_oldest">等待最久優先（未知時間最後）</option>
+              <option value="waiting_oldest">
+                <UiText
+                  id="copy.e03b5b3718886463b9d4"
+                  fallback={"等待最久優先（未知時間最後）"}
+                />
+              </option>
             </Choice>
             <Button variant="outline" className={actionClass} type="submit">
               搜尋
@@ -179,7 +213,12 @@ export function AdminMallOrdersContent() {
           </form>
           {paymentStatus === "REVIEWING" && (
             <p className="text-sm leading-6 text-muted-foreground">
-              顯示任何款項待核准的訂單，包含配送附加費；每張訂單只列一次。紅色數字為待核款筆數。
+              <UiText
+                id="copy.663b085745407d868bda"
+                fallback={
+                  "顯示任何款項待核准的訂單，包含配送附加費；每張訂單只列一次。紅色數字為待核款筆數。"
+                }
+              />
             </p>
           )}
           {query.isLoading ? (
@@ -237,11 +276,17 @@ export function OrderItemTrackingDetails({
           </CardHeader>
           <CardContent className="space-y-3">
             {group.items.map(item => (
-              <div key={item.id} className="space-y-1 rounded-xl border p-3 text-sm">
+              <div
+                key={item.id}
+                className="space-y-1 rounded-xl border p-3 text-sm"
+              >
                 <p className="break-words font-semibold">
-                  {item.snapshot.productName} · {item.snapshot.skuCode} · {item.quantity} 件
+                  {item.snapshot.productName} · {item.snapshot.skuCode} ·{" "}
+                  {item.quantity} 件
                 </p>
-                <p className="break-words">物流商：{item.carrier || "未提供"}</p>
+                <p className="break-words">
+                  物流商：{item.carrier || "未提供"}
+                </p>
                 <p className="break-all select-text">
                   物流單號：{item.trackingNumber || "未提供"}
                 </p>
@@ -289,10 +334,24 @@ export function OrderCard({
           </p>
         </div>
         <p className="break-words text-sm">
-          {order.recipientSnapshot ? `台灣收件人：${order.recipientSnapshot.name}` : "送倉配送，無台灣收件資料"}
+          {order.recipientSnapshot
+            ? `台灣收件人：${order.recipientSnapshot.name}`
+            : "送倉配送，無台灣收件資料"}
         </p>
-        <p className="break-words text-sm font-semibold">商品：{order.items.map(item => `${item.snapshot.productName} · ${item.snapshot.skuCode} × ${item.quantity}`).join("；") || "未提供品項快照"}</p>
-        <p className="break-words text-sm text-muted-foreground">指定倉：{order.groups.map(group => group.warehouseSnapshot.name).join("／") || "未提供倉庫快照"}</p>
+        <p className="break-words text-sm font-semibold">
+          商品：
+          {order.items
+            .map(
+              item =>
+                `${item.snapshot.productName} · ${item.snapshot.skuCode} × ${item.quantity}`
+            )
+            .join("；") || "未提供品項快照"}
+        </p>
+        <p className="break-words text-sm text-muted-foreground">
+          指定倉：
+          {order.groups.map(group => group.warehouseSnapshot.name).join("／") ||
+            "未提供倉庫快照"}
+        </p>
         <p className="text-sm text-muted-foreground">
           {order.groups.length} 個配送批次 · {order.items.length} 個品項
         </p>

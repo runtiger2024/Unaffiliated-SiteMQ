@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trpc } from "@/lib/trpc";
@@ -138,7 +139,7 @@ export default function About() {
       <div className="container max-w-4xl space-y-6 py-8 sm:py-12">
         <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] px-6 py-7 text-white shadow-[0_18px_42px_rgba(49,86,211,0.22)] sm:px-8">
           <div className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/10" />
-          <div className="relative flex items-center gap-4"><div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/15"><img src={PIGGY_LOGO} alt="小跑豬傢俱物流" className="h-12 w-auto object-contain" /></div><div className="min-w-0"><p className="text-[11px] font-bold tracking-[0.16em] text-blue-100">RUN PIGGY · ABOUT</p><h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">關於小跑豬</h1><p className="mt-2 text-sm leading-6 text-blue-100">以透明計價、專業包裝與台灣在地服務，讓每一件傢俱跨境運輸都有清楚依據。</p></div></div>
+          <div className="relative flex items-center gap-4"><div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/15"><img src={PIGGY_LOGO} alt="小跑豬傢俱物流" className="h-12 w-auto object-contain" /></div><div className="min-w-0"><p className="text-[11px] font-bold tracking-[0.16em] text-blue-100">RUN PIGGY · ABOUT</p><h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">關於小跑豬</h1><p className="mt-2 text-sm leading-6 text-blue-100"><UiText id="copy.39276069cad35aae47da" fallback={"以透明計價、專業包裝與台灣在地服務，讓每一件傢俱跨境運輸都有清楚依據。"} /></p></div></div>
         </section>
 
         {isLoading ? (
@@ -159,7 +160,7 @@ export default function About() {
             <TabsContent value="privacy" className="max-w-none">
               <div className="rounded-[22px] border border-primary/20 bg-primary/5 p-6 text-center shadow-sm sm:p-8">
                 <h2 className="text-xl font-bold text-foreground">隱私權政策</h2>
-                <p className="mx-auto mt-3 max-w-2xl leading-7 text-muted-foreground">請前往隱私權政策頁，查看最新的資料處理、帳號與資料刪除說明。</p>
+                <p className="mx-auto mt-3 max-w-2xl leading-7 text-muted-foreground"><UiText id="copy.8d5d2665a28422ea48f8" fallback={"請前往隱私權政策頁，查看最新的資料處理、帳號與資料刪除說明。"} /></p>
                 <Link href="/privacy" className="mt-5 inline-flex rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground transition hover:opacity-90">
                   查看隱私權政策
                 </Link>

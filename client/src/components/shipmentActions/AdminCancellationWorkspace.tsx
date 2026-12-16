@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AdminRecordShell, useAdminLeaveGuard } from "@/components/admin/AdminWorkspaces";
+import { useShipmentWorkspaceState, type ShipmentWorkspaceState } from "@/components/admin/workspace-3-shipment";
+import { UiText } from "@/components/UiText";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -72,6 +75,10 @@ export function AdminCancellationWorkspaceContent(
     [rows, setRows] = useState<CancellationView[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [selected, setSelected] = useState<number | null>(null);
+  const [recordStates, setRecordStates] = useState<Record<number, ShipmentWorkspaceState>>({});
+  const reportRecord = useCallback((id: number, state: ShipmentWorkspaceState) => setRecordStates(current => current[id]?.dirty === state.dirty && current[id]?.blocked === state.blocked ? current : { ...current, [id]: state }), []);
+  const canLeave = useAdminLeaveGuard(Object.values(recordStates).some(state => state.dirty), Object.values(recordStates).some(state => state.blocked));
   const alive = useRef(true),
     flight = useRef(false);
   const latest = useRef(props);
@@ -119,11 +126,8 @@ export function AdminCancellationWorkspaceContent(
       >
         取消申請{open ? "・收起" : "・展開"}
       </Button>
-      {open && (
-        <div id="cancellation-queue" className="space-y-4">
-          <p>
-            逐一核對原單、原付款、申請原因與原發票。核准取消不代表已退款；發票結果不明只能查核原票。
-          </p>
+        <div id="cancellation-queue" hidden={!open} inert={!open ? true : undefined} className="space-y-4">
+          <p><UiText id="copy.87866c741919705f7b26" fallback={"逐一核對原單、原付款、申請原因與原發票。核准取消不代表已退款；發票結果不明只能查核原票。"} /></p>
           <Button
             className={actionButtonClass}
             variant="outline"
@@ -133,22 +137,16 @@ export function AdminCancellationWorkspaceContent(
             重新讀取取消申請
           </Button>
           {error && <p role="alert">{error}</p>}
-          {!busy && !error && !rows.length && <p>目前沒有待處理取消申請。</p>}
-          {rows.map(row => (
-            <CancellationReviewCard
-              key={`${row.shipmentId}:${row.requestKey}`}
-              value={row}
-              scope={props.scope}
-              api={props.api}
-              onOpenShipment={props.onOpenShipment}
-              onChanged={() => {
-                void reload();
-                props.onChanged?.();
-              }}
-            />
-          ))}
+          {!busy && !error && !rows.length && <p><UiText id="copy.ed0fcf12139d4eca91c1" fallback={"目前沒有待處理取消申請。"} /></p>}
+          <div hidden={selected !== null} inert={selected !== null ? true : undefined} className="space-y-2">
+            {rows.map(row => <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3" key={`${row.shipmentId}:${row.requestKey}`}><div><p className="font-semibold">{row.shipmentNo || `#${row.shipmentId}`}</p><p>{row.customerReason ?? row.reason ?? "未提供申請原因"}</p></div><Button variant="outline" onClick={() => setSelected(row.shipmentId)}>查看取消申請</Button></div>)}
+          </div>
+          {rows.map(row => <div key={`${row.shipmentId}:${row.requestKey}`} hidden={selected !== row.shipmentId} inert={selected !== row.shipmentId ? true : undefined}>
+            <AdminRecordShell title={`取消申請 · ${row.shipmentNo || `#${row.shipmentId}`}`} onBack={() => setSelected(null)} dirty={recordStates[row.shipmentId]?.dirty} blocked={recordStates[row.shipmentId]?.blocked}>
+              <CancellationReviewCard value={row} scope={props.scope} api={props.api} onWorkspaceState={reportRecord} onOpenShipment={id => { if (canLeave()) props.onOpenShipment(id); }} onChanged={() => { void reload(); props.onChanged?.(); }} />
+            </AdminRecordShell>
+          </div>)}
         </div>
-      )}
     </section>
   );
 }
@@ -161,6 +159,7 @@ export function CancellationReviewCard(props: {
   api: CancellationAdminAPI;
   onOpenShipment: (id: number) => void;
   onChanged: () => void;
+  onWorkspaceState?: (id: number, state: ShipmentWorkspaceState) => void;
 }) {
   const [value, setValue] = useState(props.value),
     [decision, setDecision] = useState<
@@ -248,6 +247,10 @@ export function CancellationReviewCard(props: {
     if (receipt && receipt === pendingKey.current) clearOperation(false);
     if (receipt && receipt === closurePendingKey.current) clearOperation(true);
   };
+  const dirty = !!reason || !!closureReference || !!closureConfirmedAt || !!closureEvidence || closureAttested;
+  const blocked = busy || unknown || closureUnknown;
+  useShipmentWorkspaceState(`cancel-review-${id}`, dirty, blocked);
+  useEffect(() => { props.onWorkspaceState?.(id, { dirty, blocked }); }, [id, dirty, blocked, props.onWorkspaceState]);
   const current = () => alive.current && isCurrentWebSession(props.scope);
   useEffect(() => {
     setValue(props.value);
@@ -391,6 +394,7 @@ export function CancellationReviewCard(props: {
       // payment remains unresolved. A later CHECK needs fresh human confirmation
       // and a new key; neither status reads nor queue refreshes dispatch CHECK.
       clearOperation(recordingClosure);
+      setReason(""); setClosureReference(""); setClosureConfirmedAt(""); setClosureEvidence(""); setClosureAttested(false);
       reconcileStatus(fresh);
       try {
         const status = await latest.current.api.status({ id });
@@ -450,9 +454,7 @@ export function CancellationReviewCard(props: {
           <p>查核時間：{paymentCheck.checkedAt}</p>
           {canRecordClosure && (
             <>
-              <p>
-                查無交易或未付款不代表付款頁已終止。若尚未取得藍新對所有原付款入口的關閉確認，請勿登錄或勾選。
-              </p>
+              <p><UiText id="copy.633a624df64beec4d0a1" fallback={"查無交易或未付款不代表付款頁已終止。若尚未取得藍新對所有原付款入口的關閉確認，請勿登錄或勾選。"} /></p>
               <Button
                 variant="outline"
                 className={actionButtonClass}
@@ -481,18 +483,16 @@ export function CancellationReviewCard(props: {
         </div>
       )}
       {value.state === "CANCELLED" && (
-        <p role="status">本單已取消，包裹已恢復「已入庫」，可重新下單。</p>
+        <p role="status"><UiText id="copy.355891dff73cf0530088" fallback={"本單已取消，包裹已恢復「已入庫」，可重新下單。"} /></p>
       )}
       {value.state === "PAYMENT_CHECK_REQUIRED" && (
-        <p>
-          尚未完成取消；原付款結果未明前，保留原單與包裹綁定，不可重新使用包裹。
-        </p>
+        <p><UiText id="copy.4f34c95ac5285d62f245" fallback={"尚未完成取消；原付款結果未明前，保留原單與包裹綁定，不可重新使用包裹。"} /></p>
       )}
       {value.state === "VOID_PENDING" && (
-        <p>此入口只查核原發票作廢結果，不執行藍新原付款查核，也不送退款。</p>
+        <p><UiText id="copy.26afee44ce8812f2a9e0" fallback={"此入口只查核原發票作廢結果，不執行藍新原付款查核，也不送退款。"} /></p>
       )}
       {props.inline ? (
-        <p>正在審核此原單的取消申請。核准不代表已完成取消或退款。</p>
+        <p><UiText id="copy.f580178dc60f2350e923" fallback={"正在審核此原單的取消申請。核准不代表已完成取消或退款。"} /></p>
       ) : (
         <Button
           variant="outline"
@@ -508,7 +508,7 @@ export function CancellationReviewCard(props: {
         <p role="status">原審核待確認，現在只查詢狀態，不重送審核。</p>
       )}
       {error && <p role="alert">{error}</p>}
-      <div className="flex flex-wrap gap-2">
+      <div className="sticky bottom-0 z-10 flex flex-wrap gap-2 rounded-lg border bg-background p-3">
         {!unknown && !closureUnknown && value.state === "PENDING_REVIEW" && (
           <>
             <Button
@@ -554,9 +554,7 @@ export function CancellationReviewCard(props: {
               disabled={busy || mustRefresh}
               aria-label="查核原發票作廢結果"
               onClick={() => void review("CHECK")}
-            >
-              查核原付款／發票作廢結果
-            </Button>
+            ><UiText id="copy.4684b27a8046f6ac8f0d" fallback={"查核原付款／發票作廢結果"} /></Button>
           )}
         <Button
           variant="outline"
@@ -583,13 +581,9 @@ export function CancellationReviewCard(props: {
             <p>
               原申請原因：{value.customerReason ?? value.reason ?? "未提供"}
             </p>
-            <p>只查核藍新原付款，不送退款，也不建立新付款。</p>
-            <p>
-              僅原付款已確定終止且未付款、無開票／實體出貨時，才取消原單並將包裹恢復「已入庫」，可重新下單。
-            </p>
-            <p>
-              結果不明時保留原單與包裹綁定，不宣稱取消成功；若查到有付款，回已付款取消審核，不在此直接取消或退款。
-            </p>
+            <p><UiText id="copy.4544aecf80913a15454a" fallback={"只查核藍新原付款，不送退款，也不建立新付款。"} /></p>
+            <p><UiText id="copy.ad45f23b82a5c6a1c13b" fallback={"僅原付款已確定終止且未付款、無開票／實體出貨時，才取消原單並將包裹恢復「已入庫」，可重新下單。"} /></p>
+            <p><UiText id="copy.8a7d6e8fea8a4d62ec26" fallback={"結果不明時保留原單與包裹綁定，不宣稱取消成功；若查到有付款，回已付款取消審核，不在此直接取消或退款。"} /></p>
             <label className="block" htmlFor={`payment-check-reason-${id}`}>
               原付款核對原因（必填）
             </label>
@@ -606,9 +600,7 @@ export function CancellationReviewCard(props: {
                 className={actionButtonClass}
                 disabled={busy || mustRefresh || !reason.trim()}
                 onClick={() => void review("CHECK")}
-              >
-                確認查核此原付款並依結果取消
-              </Button>
+              ><UiText id="copy.fa3b97a794ad900fa3b6" fallback={"確認查核此原付款並依結果取消"} /></Button>
               <Button
                 variant="outline"
                 className={actionButtonClass}
@@ -635,16 +627,9 @@ export function CancellationReviewCard(props: {
             <p>
               原申請原因：{value.customerReason ?? value.reason ?? "未提供"}
             </p>
-            <p>
-              這是人工核對取得的藍新確認依據，不是 API
-              自動關閉付款。尚未取得藍新完整關閉確認，請不要勾選或送出。
-            </p>
-            <p>
-              僅完整管理員可登錄。伺服器仍會再查官方原交易；若已付款、退款結果不符、原付款未確定終止或有開票／實體出貨，均不在此直接取消。查核不送退款；結果不明仍保留原單與包裹綁定。
-            </p>
-            <label className="block" htmlFor={`closure-reference-${id}`}>
-              藍新客服案件／書面確認編號（必填）
-            </label>
+            <p><UiText id="copy.3ac26673703f2e525cf3" fallback={"這是人工核對取得的藍新確認依據，不是 API 自動關閉付款。尚未取得藍新完整關閉確認，請不要勾選或送出。"} /></p>
+            <p><UiText id="copy.baa3e986a5503bb80954" fallback={"僅完整管理員可登錄。伺服器仍會再查官方原交易；若已付款、退款結果不符、原付款未確定終止或有開票／實體出貨，均不在此直接取消。查核不送退款；結果不明仍保留原單與包裹綁定。"} /></p>
+            <label className="block" htmlFor={`closure-reference-${id}`}><UiText id="copy.868a7b121cc2736769da" fallback={"藍新客服案件／書面確認編號（必填）"} /></label>
             <Textarea
               id={`closure-reference-${id}`}
               required
@@ -655,9 +640,7 @@ export function CancellationReviewCard(props: {
               className="min-h-24 min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"
               onChange={e => setClosureReference(e.target.value)}
             />
-            <label className="block" htmlFor={`closure-confirmed-at-${id}`}>
-              藍新確認時間（本地時間，必填）
-            </label>
+            <label className="block" htmlFor={`closure-confirmed-at-${id}`}><UiText id="copy.e8523058fd1d1b3f8a6a" fallback={"藍新確認時間（本地時間，必填）"} /></label>
             <Input
               id={`closure-confirmed-at-${id}`}
               type="datetime-local"
@@ -666,9 +649,7 @@ export function CancellationReviewCard(props: {
               className="min-h-11 min-w-0"
               onChange={e => setClosureConfirmedAt(e.target.value)}
             />
-            <label className="block" htmlFor={`closure-evidence-${id}`}>
-              藍新確認內容（必填 30～1000 字）
-            </label>
+            <label className="block" htmlFor={`closure-evidence-${id}`}><UiText id="copy.f7d83dd62fb4ea3fec42" fallback={"藍新確認內容（必填 30～1000 字）"} /></label>
             <Textarea
               id={`closure-evidence-${id}`}
               required
@@ -678,9 +659,7 @@ export function CancellationReviewCard(props: {
               className="min-h-24 min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"
               onChange={e => setClosureEvidence(e.target.value)}
             />
-            <label className="block" htmlFor={`closure-reason-${id}`}>
-              原付款核對與登錄原因（必填）
-            </label>
+            <label className="block" htmlFor={`closure-reason-${id}`}><UiText id="copy.42d0f9dba02651f8ca46" fallback={"原付款核對與登錄原因（必填）"} /></label>
             <Textarea
               id={`closure-reason-${id}`}
               required
@@ -701,9 +680,7 @@ export function CancellationReviewCard(props: {
                 className="mt-1 h-5 w-5 shrink-0 accent-primary"
                 onChange={e => setClosureAttested(e.target.checked)}
               />
-              <span>
-                藍新已確認原商店訂單所有舊付款頁、銀行3D驗證及同單號付款均已關閉，不會再成功扣款；不是僅查無交易或顧客口頭未付款
-              </span>
+              <span><UiText id="copy.1bcc70832a24b2b6704c" fallback={"藍新已確認原商店訂單所有舊付款頁、銀行3D驗證及同單號付款均已關閉，不會再成功扣款；不是僅查無交易或顧客口頭未付款"} /></span>
             </label>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -739,7 +716,7 @@ export function CancellationReviewCard(props: {
               {id}）
             </p>
             <p>原申請原因：{value.reason ?? "未提供"}</p>
-            <p>核准須先完成原票作廢確認，才可完成取消；退款仍需人工核對。</p>
+            <p><UiText id="copy.80efe17d8a514e82c518" fallback={"核准須先完成原票作廢確認，才可完成取消；退款仍需人工核對。"} /></p>
             <label htmlFor={`review-reason-${id}`}>
               核對與審核原因（必填）
             </label>

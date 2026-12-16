@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useState } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -43,16 +44,11 @@ export default function ForgotPassword() {
             </div>
           </div>
           <CardTitle className="text-2xl text-white">忘記密碼</CardTitle>
-          <CardDescription className="text-slate-400">
-            請輸入已設定密碼的登入 Email，以申請密碼重設連結。
-          </CardDescription>
+          <CardDescription className="text-slate-400"><UiText id="copy.d945bbdbb31f343c5409" fallback={"請輸入已設定密碼的登入 Email，以申請密碼重設連結。"} /></CardDescription>
         </CardHeader>
 
         <CardContent>
-          <p className="mb-5 text-slate-400 text-sm">
-            原使用 LINE、Apple 或 Google 且未設定密碼，請沿用原本的登入方式。
-            發票寄送 Email 不等於登入 Email；此功能不會建立登入密碼或合併帳號。
-          </p>
+          <p className="mb-5 text-slate-400 text-sm"><UiText id="copy.b8950d68e8a08b570e59" fallback={"原使用 LINE、Apple 或 Google 且未設定密碼，請沿用原本的登入方式。 發票寄送 Email 不等於登入 Email；此功能不會建立登入密碼或合併帳號。"} /></p>
           {submitted ? (
             <div className="text-center space-y-6">
               <div className="flex justify-center">
@@ -62,12 +58,8 @@ export default function ForgotPassword() {
               </div>
               <div className="space-y-2">
                 <p className="text-white font-medium">密碼重設申請已受理</p>
-                <p className="text-slate-400 text-sm">
-                  若此登入 Email 已設定密碼，您將收到密碼重設郵件。
-                </p>
-                <p className="text-slate-500 text-xs">
-                  請檢查垃圾郵件資料夾，連結有效期為 2 小時。
-                </p>
+                <p className="text-slate-400 text-sm"><UiText id="copy.935b8e4b097215c127d6" fallback={"若此登入 Email 已設定密碼，您將收到密碼重設郵件。"} /></p>
+                <p className="text-slate-500 text-xs"><UiText id="copy.899175eddbaeffa13901" fallback={"請檢查垃圾郵件資料夾，連結有效期為 2 小時。"} /></p>
               </div>
               <Link href="/?showLogin=1">
                 <Button variant="outline" className="w-full border-slate-600 text-slate-300 hover:bg-slate-700">

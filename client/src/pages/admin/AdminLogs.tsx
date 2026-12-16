@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
@@ -125,14 +126,12 @@ function AdminLogsContent() {
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
           <ClipboardList className="h-6 w-6 text-primary" /> 操作日誌
         </h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          追蹤所有管理員操作記錄，方便追蹤責任歸屬
-        </p>
+        <p className="text-muted-foreground text-sm mt-1"><UiText id="copy.4e8bd51580c3022e18f2" fallback={"追蹤所有管理員操作記錄，方便追蹤責任歸屬"} /></p>
       </div>
 
       {/* Filters */}
       <Card>
-        <CardContent className="p-4">
+        <CardContent className="sticky top-0 z-10 bg-background p-4">
           <div className="flex flex-col sm:flex-row items-start sm:items-end gap-3">
             <div className="flex-1 min-w-0 w-full sm:w-auto">
               <label className="text-xs text-muted-foreground mb-1 block flex items-center gap-1">
@@ -242,8 +241,8 @@ function AdminLogsContent() {
                           {log.details ? (log.details.length > 60 ? log.details.substring(0, 60) + "..." : log.details) : "-"}
                         </td>
                         <td className="px-4 py-3 text-center">
-                          <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setDetailLog(log)}>
-                            <Eye className="h-3.5 w-3.5" />
+                          <Button variant="ghost" size="sm" className="min-h-11 px-3" onClick={() => setDetailLog(log)}>
+                            <Eye className="mr-1 h-3.5 w-3.5" />查看紀錄
                           </Button>
                         </td>
                       </tr>
@@ -290,14 +289,14 @@ function AdminLogsContent() {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <Button
             variant="outline"
             size="sm"
             disabled={page <= 1}
             onClick={() => setPage(page - 1)}
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4" />上一頁
           </Button>
           <span className="text-sm text-muted-foreground">
             {page} / {totalPages}
@@ -308,14 +307,14 @@ function AdminLogsContent() {
             disabled={page >= totalPages}
             onClick={() => setPage(page + 1)}
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4" />下一頁
           </Button>
         </div>
       )}
 
       {/* Detail Dialog */}
       <Dialog open={!!detailLog} onOpenChange={() => setDetailLog(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent aria-describedby={undefined} className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ClipboardList className="h-5 w-5 text-primary" /> 操作詳情
@@ -345,10 +344,10 @@ function AdminLogsContent() {
               </div>
               {detailLog.details && (
                 <div>
-                  <p className="text-xs text-muted-foreground mb-1">操作詳情</p>
+                  <details><summary className="cursor-pointer text-sm">查看完整原始紀錄</summary>
                   <pre className="bg-muted/50 rounded-lg p-3 text-xs overflow-auto max-h-64 whitespace-pre-wrap break-all">
                     {formatDetails(detailLog.details)}
-                  </pre>
+                  </pre></details>
                 </div>
               )}
             </div>

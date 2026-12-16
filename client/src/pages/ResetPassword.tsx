@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -66,7 +67,7 @@ export default function ResetPassword() {
               </div>
             </div>
             <p className="text-white font-medium">連結無效</p>
-            <p className="text-slate-400 text-sm">此密碼重設連結無效或已過期，請重新申請。</p>
+            <p className="text-slate-400 text-sm"><UiText id="copy.bcc6e9a2870b5ad53a43" fallback={"此密碼重設連結無效或已過期，請重新申請。"} /></p>
             <Button
               variant="outline"
               className="border-slate-600 text-slate-300 hover:bg-slate-700"
@@ -105,9 +106,7 @@ export default function ResetPassword() {
               </div>
               <div className="space-y-2">
                 <p className="text-white font-medium">密碼已成功更新！</p>
-                <p className="text-slate-400 text-sm">
-                  您的密碼已重設完成，3 秒後自動返回首頁...
-                </p>
+                <p className="text-slate-400 text-sm"><UiText id="copy.acd693e5297ed4b844a5" fallback={"您的密碼已重設完成，3 秒後自動返回首頁..."} /></p>
               </div>
             </div>
           ) : (

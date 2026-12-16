@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useState } from "react";
 import { useSearch, useLocation } from "wouter";
 import { CheckCircle2, XCircle, AlertCircle, Home, ArrowRight, Loader2, Clock, Copy, Check } from "lucide-react";
@@ -140,9 +141,7 @@ export default function PaymentResult() {
             {/* 標題 */}
             <div className="space-y-2">
               <h1 className="text-2xl font-bold text-foreground">ATM 虛擬帳號已建立</h1>
-              <p className="text-muted-foreground text-sm">
-                請至 ATM 或網路銀行轉帳，完成繳費後系統將自動確認
-              </p>
+              <p className="text-muted-foreground text-sm"><UiText id="copy.e2875b387f1cdabe10c4" fallback={"請至 ATM 或網路銀行轉帳，完成繳費後系統將自動確認"} /></p>
             </div>
 
             {/* 集運單號 */}
@@ -158,9 +157,7 @@ export default function PaymentResult() {
             {/* 虛擬帳號資訊 */}
             <div className="w-full bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl p-5 space-y-4 text-left">
               <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400 font-semibold text-sm">
-                <Clock className="w-4 h-4" />
-                豐收款（永豐銀行）ATM 繳費資訊
-              </div>
+                <Clock className="w-4 h-4" /><UiText id="copy.52b38765237a9a02d585" fallback={"豐收款（永豐銀行）ATM 繳費資訊"} /></div>
 
               {/* 虛擬帳號 */}
               <div className="space-y-1">
@@ -198,11 +195,11 @@ export default function PaymentResult() {
               <p className="text-xs font-semibold text-foreground">繳費方式</p>
               {/* ATM 轉帳 */}
               <div className="space-y-1">
-                <p className="text-xs font-medium text-foreground">▸ ATM 轉帳 / 網路銀行</p>
+                <p className="text-xs font-medium text-foreground"><UiText id="copy.a200085a64cc01eea5ef" fallback={"▸ ATM 轉帳 / 網路銀行"} /></p>
                 <ul className="text-xs text-muted-foreground space-y-0.5 list-disc list-inside ml-2">
                   <li>選擇「轉帳」功能</li>
                   <li>銀行代碼：<span className="font-mono font-semibold text-foreground">807</span>（永豐商業銀行）</li>
-                  <li>帳號：輸入上方 14 碼虛擬帳號（854 開頭）</li>
+                  <li><UiText id="copy.cd225db62703997f9d84" fallback={"帳號：輸入上方 14 碼虛擬帳號（854 開頭）"} /></li>
                 </ul>
               </div>
               {/* 臨櫃付款 */}
@@ -211,15 +208,15 @@ export default function PaymentResult() {
                 <ul className="text-xs text-muted-foreground space-y-0.5 list-disc list-inside ml-2">
                   <li>銀行代碼：<span className="font-mono font-semibold text-foreground">807</span> 永豐商業銀行</li>
                   <li>分行代號：<span className="font-mono font-semibold text-foreground">021</span> 台北分行</li>
-                  <li>帳號名稱：豐收款服務專戶</li>
-                  <li>帳號號碼：填寫上方虛擬帳號</li>
+                  <li><UiText id="copy.cdda745b50db623e0533" fallback={"帳號名稱：豐收款服務專戶"} /></li>
+                  <li><UiText id="copy.d96d0f43993923e67e11" fallback={"帳號號碼：填寫上方虛擬帳號"} /></li>
                 </ul>
               </div>
               {/* 注意事項 */}
               <div className="border-t border-border pt-2">
                 <ul className="text-xs text-muted-foreground space-y-0.5 list-disc list-inside">
-                  <li>繳費完成後系統將自動確認並更新集運單狀態</li>
-                  <li>如逾期未繳費，集運單將自動取消</li>
+                  <li><UiText id="copy.5c19c98018b30e27f079" fallback={"繳費完成後系統將自動確認並更新集運單狀態"} /></li>
+                  <li><UiText id="copy.2f72f7cea53de430a40e" fallback={"如逾期未繳費，集運單將自動取消"} /></li>
                 </ul>
               </div>
             </div>
@@ -247,9 +244,7 @@ export default function PaymentResult() {
           </div>
         </div>
 
-        <p className="mt-6 text-xs text-muted-foreground text-center max-w-sm">
-          如有任何問題，請透過 LINE 官方帳號或客服信箱與我們聯繫
-        </p>
+        <p className="mt-6 text-xs text-muted-foreground text-center max-w-sm"><UiText id="copy.dc77fde1d243c6fbf09f" fallback={"如有任何問題，請透過 LINE 官方帳號或客服信箱與我們聯繫"} /></p>
       </div>
     );
   }
@@ -321,9 +316,7 @@ export default function PaymentResult() {
 
           {/* 成功提示 */}
           {isSuccess && (
-            <p className="text-xs text-muted-foreground">
-              發票將於付款確認後自動開立，可至「我的發票」查詢
-            </p>
+            <p className="text-xs text-muted-foreground"><UiText id="copy.fd45ab83cc1091076d0d" fallback={"發票將於付款確認後自動開立，可至「我的發票」查詢"} /></p>
           )}
 
           {/* 按鈕區 */}
@@ -362,9 +355,7 @@ export default function PaymentResult() {
       </div>
 
       {/* 底部說明 */}
-      <p className="mt-6 text-xs text-muted-foreground text-center max-w-sm">
-        如有任何問題，請透過 LINE 官方帳號或客服信箱與我們聯繫
-      </p>
+      <p className="mt-6 text-xs text-muted-foreground text-center max-w-sm"><UiText id="copy.dc77fde1d243c6fbf09f" fallback={"如有任何問題，請透過 LINE 官方帳號或客服信箱與我們聯繫"} /></p>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { Streamdown } from 'streamdown';
@@ -11,7 +12,7 @@ function CurrentAnnouncement() {
   const utils = trpc.useUtils();
   const read = useWHRead('public.setting:announcement', () => utils.client.public.setting.query({ key: 'announcement' }));
   const announcement = useActiveWHAnnouncement(read.value?.value);
-  return <section aria-label="目前服務公告" className="rounded-xl border bg-white p-4 mb-8"><h2 className="text-xl font-bold mb-3">目前服務公告</h2><RecoverableSection phase={read.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={read.hasConfirmedData} pending={read.pending} failureKind={read.failureKind} onRetryRead={read.reload} resourceLabel="服務公告" resetKey={read.key}>{announcement ? <HomeAnnouncementContent announcement={announcement} /> : read.hasConfirmedData && <p>目前沒有有效服務公告。</p>}</RecoverableSection><p className="mt-3 text-sm">三天暫停僅影響首頁自動顯示；此處仍可查閱有效公告，關閉不代表規則同意。</p></section>;
+  return <section aria-label="目前服務公告" className="rounded-xl border bg-white p-4 mb-8"><h2 className="text-xl font-bold mb-3">目前服務公告</h2><RecoverableSection phase={read.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={read.hasConfirmedData} pending={read.pending} failureKind={read.failureKind} onRetryRead={read.reload} resourceLabel="服務公告" resetKey={read.key}>{announcement ? <HomeAnnouncementContent announcement={announcement} /> : read.hasConfirmedData && <p>目前沒有有效服務公告。</p>}</RecoverableSection><p className="mt-3 text-sm"><UiText id="copy.f5430ed45724e16f1ffa" fallback={"三天暫停僅影響首頁自動顯示；此處仍可查閱有效公告，關閉不代表規則同意。"} /></p></section>;
 }
 function NewsList({ page, select }: { page: number; select: (id: number) => void }) {
   const utils = trpc.useUtils(); const read = useWHRead(`public.news.list:${page}:10`, () => utils.client.public.news.list.query({ page, limit: 10 }));

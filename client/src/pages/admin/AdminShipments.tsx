@@ -1,3 +1,6 @@
+import { AdminRecordShell, AdminWorkSections, AdminActionBar, useAdminLeaveGuard } from "@/components/admin/AdminWorkspaces";
+import { ShipmentWorkspaceSafety, shipmentDraftDirty, type ShipmentWorkspaceState } from "@/components/admin/workspace-3-shipment";
+import { UiText } from "@/components/UiText";
 import { formatMoney } from "@/lib/money";
 import { shipmentDetailIdFromSearch } from "./v402WA/shipmentDeepLink";
 import { ShipmentPrimaryStatus, ShipmentCancellationSummary } from "@/components/shipmentActions/ShipmentPrimaryStatus";
@@ -29,7 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn, Pencil, Save, X, Ruler, Weight, Tag, Calculator, Camera, ChevronDown, ChevronUp, DollarSign, Info, Boxes, Copy, Check, Wrench, UserRound } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useReactToPrint } from "react-to-print";
 import { toast } from "sonner";
 
@@ -51,6 +54,13 @@ function AdminShipmentsContent() {
   const [editItem, setEditItem] = useState<any>(null);
   const [editMode, setEditMode] = useState<"logistics" | "price">("logistics");
   const [viewId, setViewId] = useState<number | null>(() => typeof window === "undefined" ? null : shipmentDetailIdFromSearch(window.location.search));
+  const [detailWork, setDetailWork] = useState("summary");
+  const [listWork, setListWork] = useState("list");
+  const [workSafety, setWorkSafety] = useState<Record<string, ShipmentWorkspaceState>>({});
+  const reportWorkSafety = useCallback((source: string, state: ShipmentWorkspaceState) => {
+    setWorkSafety(current => current[source]?.dirty === state.dirty && current[source]?.blocked === state.blocked ? current : { ...current, [source]: state });
+  }, []);
+  const reportCompletionSafety = useCallback((state: ShipmentWorkspaceState) => reportWorkSafety("completion", state), [reportWorkSafety]);
   const [printId, setPrintId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({
     status: "", adminNote: "", totalCost: "", totalWeight: "", totalCbm: "",
@@ -78,7 +88,8 @@ function AdminShipmentsContent() {
   const [proofRequest, setProofRequest] = useState<ShipmentProofRequest | null>(null);
   const openProofReview = (ids: number[], decision?: ShipmentProofRequest['decision']) => {
     if (!waCurrent() || !ids.length) return;
-    setViewId(null); setEditItem(null); setEditingNote(false);
+    if (viewId !== null && ids.length === 1 && ids[0] === viewId) { setDetailWork("proof"); return; }
+    setEditItem(null);
     setProofRequest({ ids: Array.from(new Set(ids)), decision });
   };
   const proofChanged = async () => {
@@ -101,7 +112,18 @@ function AdminShipmentsContent() {
     await Promise.all([listRead.reload(), detailRead.reload()]);
   };
   const updateMutation = trpc.admin.shipments.updateStatus.useMutation({
-    onSuccess: async () => { if (!waCurrent()) return; toast.success("集運單已更新"); setEditItem(null); await refreshShipmentReads(); },
+    onSuccess: async () => {
+      if (!waCurrent()) return;
+      toast.success("集運單已更新");
+      const keepOtherDraft = shipmentDraftDirty(editItem, editForm, editMode === "price" ? "logistics" : "price");
+      if (!keepOtherDraft) setEditItem(null);
+      await refreshShipmentReads();
+      if (!waCurrent() || !keepOtherDraft || !editItem) return;
+      try {
+        const fresh = await utils.admin.shipments.getById.fetch({ id: editItem.id });
+        if (waCurrent()) { setEditItem(fresh); toast.message("已儲存目前工作，另一工作的輸入仍保留，請另行核對與儲存。"); }
+      } catch { if (waCurrent()) toast.error("目前工作已儲存，但最新版本暫時無法讀取；另一工作草稿仍保留，請先核對原單。"); }
+    },
     onError: (e) => { if (waCurrent()) toast.error(logisticsError(e)); },
   });
 
@@ -252,9 +274,20 @@ function AdminShipmentsContent() {
   };
   const allCurrentPageSelected = items.length > 0 && items.every((s: any) => selectedIds.includes(s.id));
 
+  const editDirty = shipmentDraftDirty(editItem, editForm) || !!publicReason;
+  const noteDirty = editingNote && noteValue !== (detail?.adminNote ?? "");
+  const detailDirty = noteDirty || Object.values(workSafety).some(state => state.dirty);
+  const detailBlocked = saveNoteMutation.isPending || Object.values(workSafety).some(state => state.blocked);
+  useAdminLeaveGuard(detailDirty, detailBlocked);
+  const openShipment = (id: number, work = "summary") => { setWorkSafety({}); setDetailWork(work); setViewId(id); };
+  const beginEdit = (mode: "logistics" | "price") => {
+    if (!detail || detail.completedAt || detailRead.failureKind || detailRead.pending || detailBlocked) return;
+    setEditMode(mode); setEditItem(detail); setEditForm(shipmentEditForm(detail));
+  };
   return (
     <div className="space-y-6">
-      {proofRequest && <V411ProofReviewDialog key={proofRequest.ids.join(':')} request={proofRequest} onClose={() => setProofRequest(null)} onChanged={proofChanged} />}
+      {proofRequest && viewId === null && <V411ProofReviewDialog key={proofRequest.ids.join(':')} request={proofRequest} onClose={() => setProofRequest(null)} onChanged={proofChanged} />}
+      <div hidden={viewId !== null || !!editItem || !!proofRequest} inert={viewId !== null || !!editItem || !!proofRequest ? true : undefined}>
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">集運單管理</h1>
@@ -275,7 +308,9 @@ function AdminShipmentsContent() {
         )}
       </div>
 
-      <AdminCancellationWorkspace onOpenShipment={setViewId} onChanged={() => { void refreshShipmentReads(); }} />
+      <AdminWorkSections active={listWork} onSelect={setListWork} label="集運清單工作" sections={[
+        { id: "cancellations", label: "取消申請待處理", content: <AdminCancellationWorkspace onOpenShipment={id => { openShipment(id, "cancel"); }} onChanged={() => { void refreshShipmentReads(); }} /> },
+        { id: "list", label: "搜尋集運單", content: <>
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
@@ -310,11 +345,10 @@ function AdminShipmentsContent() {
       {/* Batch Actions */}
       {items.length > 0 && !listRead.failureKind && !listRead.pending && (
         <div className="flex items-center gap-2 flex-wrap">
-          <Button variant="outline" size="sm" disabled={isBatchUpdateRunning} onClick={() => { setSelectMode(!selectMode); setSelectedIds([]); setBatchProgress(null); }}>
+          <Button variant="outline" size="sm" disabled={isBatchUpdateRunning} onClick={() => { setSelectMode(!selectMode); setSelectedIds([]); }}>
             {selectMode ? "取消選取" : "批量操作"}
           </Button>
-          {selectMode && (
-            <>
+          {selectMode && <>
               <Button variant="outline" size="sm" onClick={toggleSelectAll}>
                 {selectableItems.length > 0 && selectableItems.every(row => selectedIds.includes(row.id)) ? "取消全選" : "全選可作業"}
               </Button>
@@ -327,6 +361,9 @@ function AdminShipmentsContent() {
                 {allCurrentPageSelected ? "取消全選" : `全選本頁 (${items.length})`}
                 {statusFilter && <span className="ml-1 text-[10px] bg-indigo-100 text-indigo-600 px-1 rounded">{statusFilter}</span>}
               </Button>
+          </>}
+          {selectMode && selectedIds.length > 0 && (
+            <>
               <Button
                 size="sm"
                 className="bg-green-600 hover:bg-green-700 text-white"
@@ -342,7 +379,7 @@ function AdminShipmentsContent() {
               </Button>
               {/* Logistics only; payment review and cancellation retain separate guarded entries. */}
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs text-muted-foreground">僅合法物流下一站；不核款、不取消；各筆不適用會列出原因</span>
+                <span className="text-xs text-muted-foreground"><UiText id="copy.e7932e7ba529f7bacd6e" fallback={"僅合法物流下一站；不核款、不取消；各筆不適用會列出原因"} /></span>
                 <Select value={batchStatusTarget} onValueChange={(v) => { setBatchStatusTarget(v); if (v !== "PROCESSING") setBatchContainerDate(""); }}>
                   <SelectTrigger className="h-8 w-[130px] text-xs border-violet-300 text-violet-700">
                     <SelectValue placeholder="批量更新狀態" />
@@ -407,6 +444,9 @@ function AdminShipmentsContent() {
                 <Printer className="h-3 w-3 mr-1" />
                 列印報關清單 ({selectedIds.length})
               </Button>
+
+            </>
+          )}
               {batchProgress && (
                 <div className="w-full max-w-xl rounded-md border border-violet-200 bg-violet-50/60 px-3 py-2 space-y-1.5" role="status" aria-live="polite">
                   <div className="flex items-center justify-between gap-2 text-xs text-violet-900">
@@ -432,8 +472,6 @@ function AdminShipmentsContent() {
                   )}
                 </div>
               )}
-            </>
-          )}
           {/* Overdue Reminder Button */}
           <Button
             variant="outline" size="sm"
@@ -455,7 +493,7 @@ function AdminShipmentsContent() {
             onChange={(e) => setOverdueDays(Number(e.target.value))}
             className="w-16 h-8 text-center"
           />
-          <span className="text-sm text-amber-800">天未上傳憑證的客戶發送 LINE 提醒</span>
+          <span className="text-sm text-amber-800"><UiText id="copy.d9354f4757a93fdfe94c" fallback={"天未上傳憑證的客戶發送 LINE 提醒"} /></span>
           <Button
             size="sm"
             className="bg-amber-600 hover:bg-amber-700 text-white"
@@ -527,32 +565,9 @@ function AdminShipmentsContent() {
                   </td>
                   <td className="py-3">{s.totalCost ? `NT$ ${formatMoney(s.totalCost)}` : "-"}</td>
                   <td className="py-3 text-muted-foreground text-xs">{formatDateShort(s.createdAt)}<ShipmentFreshness row={s}/></td>
-                  <td className="py-3 flex gap-1">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewId(s.id)} title="查看詳情"><Eye className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!!s.completedAt || !!listRead.failureKind || listRead.pending} onClick={() => {
-                      setEditMode("logistics");
-                      setEditItem(s);
-                      setEditForm(shipmentEditForm(s));
-                    }} title="編輯"><Edit className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPrintId(s.id)} title="列印/報關"><Printer className="h-4 w-4" /></Button>
-                    {s.status === "AWAITING_REVIEW" && (
-                      <>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-green-600" disabled={!!s.completedAt || !!listRead.failureKind || listRead.pending} onClick={() => openProofReview([s.id], 'APPROVED')} title="審核通過"><CheckCircle2 className="h-4 w-4" /></Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" disabled={!!s.completedAt || !!listRead.failureKind || listRead.pending} onClick={() => openProofReview([s.id], 'REJECTED')} title="退回"><XCircle className="h-4 w-4" /></Button>
-                      </>
-                    )}
-                    {["PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING", "OCEAN_EXPRESS"].includes(s.status) && (
-                      <Button
-                        variant="ghost" size="icon"
-                        className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
-                        onClick={() => {
-                          setViewId(s.id);
-                        }}
-                        title="查看原單取消／申請資格"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
+                  <td className="py-3">
+                    <Button variant="outline" size="sm" className="min-h-11" onClick={() => openShipment(s.id)}><Eye className="h-4 w-4 mr-1" />查看並選擇工作</Button>
+                    <Button variant="ghost" size="sm" className="min-h-11" onClick={() => setPrintId(s.id)}><Printer className="h-4 w-4 mr-1" />列印／報關</Button>
                   </td>
                 </tr>
               ))}
@@ -567,21 +582,20 @@ function AdminShipmentsContent() {
         </div>
       )}
 
-      <p className="text-xs">物流時間缺少可靠資料時顯示「未提供」；資料讀取不代表物流異動。</p>
-      {/* Edit Dialog */}
-      <Dialog open={!!editItem} onOpenChange={(o) => !o && setEditItem(null)}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader><DialogTitle className="flex items-center gap-2">
-            <Edit className="h-4 w-4" />更新集運單 - {editItem?.shipmentNo}
-          </DialogTitle></DialogHeader>
-          <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
-            <div className="flex gap-2">
-              <Button type="button" variant={editMode === "logistics" ? "default" : "outline"} onClick={() => { setEditMode("logistics"); setEditForm(shipmentEditForm(editItem)); }}>物流與量測</Button>
-              <Button type="button" variant={editMode === "price" ? "default" : "outline"} disabled={!!readPackingSnapshot(editItem?.breakdownJson)} onClick={() => { setEditMode("price"); setEditForm(shipmentEditForm(editItem)); }}>僅調整費用</Button>
+      <p className="text-xs"><UiText id="copy.f4eb514c51f4cd0df026" fallback={"物流時間缺少可靠資料時顯示「未提供」；資料讀取不代表物流異動。"} /></p>
+        </> },
+      ]} />
+      </div>
+      {/* Shipment edit workspace */}
+      {editItem && <AdminRecordShell title={`${editMode === "price" ? "調整費用" : "物流與量測"} · ${editItem.shipmentNo}`} summary={`目前狀態：${STATUS_MAP[editItem.status]?.label ?? editItem.status} · 收件人：${editItem.recipientName ?? "未提供"}`} onBack={() => setEditItem(null)} backLabel={viewId !== null ? "返回本單工作" : "返回集運清單"} dirty={editDirty} blocked={updateMutation.isPending}>
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant={editMode === "logistics" ? "default" : "outline"} onClick={() => setEditMode("logistics")}>物流與量測</Button>
+              <Button type="button" variant={editMode === "price" ? "default" : "outline"} disabled={!!readPackingSnapshot(editItem.breakdownJson)} onClick={() => setEditMode("price")}>僅調整費用</Button>
             </div>
             <p className="text-xs text-muted-foreground">費用調整與物流分開儲存；已付款或已出貨單仍須通過原金融守衛。未改欄位不會送出。</p>
             {/* Status */}
-            <div>
+            <div hidden={editMode === "price"} inert={editMode === "price" ? true : undefined}>
               <Label>狀態</Label>
               <Select disabled={editMode === "price"} value={editForm.status} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -591,32 +605,31 @@ function AdminShipmentsContent() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs">退回與取消請使用原專用入口明選公開原因；不從內部備註推定，也不經此通用入口繞過核驗。</p>
-              {['PENDING_PAYMENT','AWAITING_REVIEW'].includes(editItem?.status) && <p className="text-xs">物流編輯不會核款或退憑證；付款請關閉編輯後使用專用憑證核對入口，編輯內容不會帶入核款。</p>}
+              <p className="text-xs"><UiText id="copy.839935d49299d23c040a" fallback={"退回與取消請使用原專用入口明選公開原因；不從內部備註推定，也不經此通用入口繞過核驗。"} /></p>
+              {['PENDING_PAYMENT','AWAITING_REVIEW'].includes(editItem?.status) && <p className="text-xs"><UiText id="copy.4cd9f82ae7a6e90d82af" fallback={"物流編輯不會核款或退憑證；付款請關閉編輯後使用專用憑證核對入口，編輯內容不會帶入核款。"} /></p>}
             </div>
             {/* Cost & Weight */}
             <div className="grid grid-cols-3 gap-3">
-              <div><Label>費用 (NT$)</Label><Input disabled={editMode !== "price" || !!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalCost} onChange={(e) => setEditForm(f => ({ ...f, totalCost: e.target.value }))} type="number" placeholder="0" /></div>
-              <div><Label>總重 (kg)</Label><Input disabled={editMode === "price" || !!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalWeight} onChange={(e) => setEditForm(f => ({ ...f, totalWeight: e.target.value }))} type="number" placeholder="0" /></div>
-              <div><Label>總材積 (CBM)</Label><Input disabled={editMode === "price" || !!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalCbm} onChange={(e) => setEditForm(f => ({ ...f, totalCbm: e.target.value }))} type="number" placeholder="0" /></div>
+              <div hidden={editMode !== "price"}><Label>費用 (NT$)</Label><Input disabled={editMode !== "price" || !!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalCost} onChange={(e) => setEditForm(f => ({ ...f, totalCost: e.target.value }))} type="number" placeholder="0" /></div>
+              <div hidden={editMode === "price"}><Label>總重 (kg)</Label><Input disabled={editMode === "price" || !!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalWeight} onChange={(e) => setEditForm(f => ({ ...f, totalWeight: e.target.value }))} type="number" placeholder="0" /></div>
+              <div hidden={editMode === "price"}><Label>總材積 (CBM)</Label><Input disabled={editMode === "price" || !!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalCbm} onChange={(e) => setEditForm(f => ({ ...f, totalCbm: e.target.value }))} type="number" placeholder="0" /></div>
             </div>
             {/* Tracking & Loading Date */}
-            <div className="grid grid-cols-2 gap-3">
+            <div hidden={editMode === "price"} inert={editMode === "price" ? true : undefined} className="grid grid-cols-2 gap-3">
               <div><Label>台灣物流編號</Label><Input disabled={editMode === "price"} value={editForm.trackingNumberTW} onChange={(e) => setEditForm(f => ({ ...f, trackingNumberTW: e.target.value }))} placeholder="如：9876543210" /></div>
               <div><Label>裝車日期</Label><Input disabled={editMode === "price"} value={editForm.loadingDate} onChange={(e) => setEditForm(f => ({ ...f, loadingDate: e.target.value }))} type="date" /></div>
             </div>
             {/* Container Date - only show when status is PROCESSING */}
-            {editForm.status === "PROCESSING" && (
+            {editMode === "logistics" && editForm.status === "PROCESSING" && (
               <div className="border border-violet-200 bg-violet-50 rounded-lg p-3">
                 <Label className="text-violet-700 text-sm font-medium">裝櫃日期 <span className="text-xs text-muted-foreground font-normal">（客戶端將顯示此日期）</span></Label>
                 <Input
                   type="date"
-                  disabled={editMode === "price"}
                   value={editForm.containerDate}
                   onChange={(e) => setEditForm(f => ({ ...f, containerDate: e.target.value }))}
                   className="mt-1 border-violet-300"
                 />
-                <p className="text-xs text-violet-600 mt-1">原裝櫃日期未更動即保留；首次轉入已裝櫃且無日期時才記錄操作當下時間。</p>
+                <p className="text-xs text-violet-600 mt-1"><UiText id="copy.85486e5e684de6f27495" fallback={"原裝櫃日期未更動即保留；首次轉入已裝櫃且無日期時才記錄操作當下時間。"} /></p>
               </div>
             )}
             {/* Package Summary (read-only) */}
@@ -666,9 +679,8 @@ function AdminShipmentsContent() {
             )}
             {editMode === "logistics" && editForm.status !== editItem?.status && <PublicReasonSelect status={editForm.status} value={publicReason} onChange={setPublicReason}/>}
             {/* Admin Note */}
-            <div><Label>管理員備註</Label><Textarea disabled={editMode === "price"} value={editForm.adminNote} onChange={(e) => setEditForm(f => ({ ...f, adminNote: e.target.value }))} rows={3} placeholder="內部備註，客戶看不到..." /></div>
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <div hidden={editMode === "price"} inert={editMode === "price" ? true : undefined}><Label>管理員備註</Label><Textarea disabled={editMode === "price"} value={editForm.adminNote} onChange={(e) => setEditForm(f => ({ ...f, adminNote: e.target.value }))} rows={3} placeholder="內部備註，客戶看不到..." /></div>
+            <AdminActionBar status={updateMutation.error ? logisticsError(updateMutation.error) : editDirty ? "有尚未儲存的變更；物流與費用各自儲存。" : "尚未變更資料"}>
               <Button onClick={() => {
                 if (!waCurrent() || !editItem) return;
                 try {
@@ -677,17 +689,16 @@ function AdminShipmentsContent() {
                   updateMutation.mutate(patch);
                 } catch (error) { toast.error(shipmentLocalError(error)); }
               }} disabled={updateMutation.isPending}>
-                {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
+                {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}{editMode === "price" ? "儲存費用調整" : "儲存物流與量測"}
               </Button>
-            </DialogFooter>
+            </AdminActionBar>
           </div>
-        </DialogContent>
-      </Dialog>
+      </AdminRecordShell>}
 
-      {/* Detail Dialog */}
-      <Dialog open={viewId !== null} onOpenChange={(o) => { if (!o) { setViewId(null); setEditingNote(false); } }}>
-        <DialogContent className="w-[calc(100vw-2rem)] max-w-lg min-w-0 max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] [&>*]:min-w-0 [&>[data-slot=dialog-close]]:min-h-11 [&>[data-slot=dialog-close]]:min-w-11">
-          <DialogHeader><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
+      {/* Shipment record workspace */}
+      {viewId !== null && <div hidden={!!editItem} inert={editItem ? true : undefined}>
+        <ShipmentWorkspaceSafety onChange={reportWorkSafety}>
+        <AdminRecordShell title={`集運單 · ${detail?.shipmentNo ?? `#${viewId}`}`} summary={<><p>會員編號：{detail?.memberNo ?? detail?.userMemberNo ?? "未提供"} · 姓名：{detail?.userName ?? "未提供"}</p><p>目前狀態：{detail ? <ShipmentPrimaryStatus row={detail} fallback={STATUS_MAP[detail.status]?.label ?? detail.status} /> : "讀取中"}</p></>} onBack={() => { setViewId(null); setEditingNote(false); }} dirty={detailDirty} blocked={detailBlocked}>
           <RecoverableSection phase={detailRead.hasConfirmedData?"refresh":"initial"} hasConfirmedData={detailRead.hasConfirmedData} failureKind={detailRead.failureKind} pending={detailRead.pending} onRetryRead={detailRead.reload} resourceLabel="集運詳情"><span/></RecoverableSection>
           {detailLoading ? (
             <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
@@ -696,9 +707,12 @@ function AdminShipmentsContent() {
               <ShipmentPrimaryStatus row={detail} fallback={STATUS_MAP[detail.status]?.label ?? detail.status} className="rounded px-3 py-2" />
               <ShipmentCancellationSummary row={detail}/>
               <ShipmentFreshness row={detail}/>
-              <ShipmentCancellationPanel key={`admin-cancel-${detail.id}`} admin shipmentId={detail.id} shipmentNo={detail.shipmentNo} refundLabel={detail.cancellation?.refundLabel} onChanged={() => { void refreshShipmentReads(); }} />
-              <StaffShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
-              <SeaExpressPackingEditor key={`${detail.id}-${detail.revision}`} shipmentId={detail.id} revision={detail.revision} warehouseId={detail.warehouseId} breakdown={detail.breakdownJson} onConfirmed={() => { toast.success("倉庫終包量測已覆核，請核對正式金額"); void refreshShipmentReads(); }} />
+              <AdminWorkSections active={detailWork} onSelect={setDetailWork} label="本單工作與資料" sections={[
+                { id: "cancel", label: "取消與退款", content: <>              <ShipmentCancellationPanel key={`admin-cancel-${detail.id}`} admin shipmentId={detail.id} shipmentNo={detail.shipmentNo} refundLabel={detail.cancellation?.refundLabel} onChanged={() => { void refreshShipmentReads(); }} /></> },
+                { id: "completion", label: "收貨", content: <div className="sticky bottom-0">              <StaffShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} onSafetyChange={reportCompletionSafety} /></div> },
+                { id: "packing", label: "海快最後包裝", content: <>              <SeaExpressPackingEditor key={`packing-${detail.id}`} shipmentId={detail.id} revision={detail.revision} warehouseId={detail.warehouseId} breakdown={detail.breakdownJson} onConfirmed={() => { toast.success("倉庫終包量測已覆核，請核對正式金額"); void refreshShipmentReads(); }} /></> },
+                { id: "proof", label: "核款", content: <V411ProofReviewDialog embedded request={{ ids: [detail.id] }} onClose={() => setDetailWork("summary")} onChanged={proofChanged} /> },
+                { id: "summary", label: "本單資料", content: <>
               {/* Basic Info */}
               <div className="border rounded-lg p-3 bg-muted/20">
                 <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><Info className="h-3.5 w-3.5 text-primary" />集運單基本資訊</h4>
@@ -735,7 +749,7 @@ function AdminShipmentsContent() {
                   <div><span className="text-muted-foreground">會員姓名：</span><span className="font-medium">{detail.userName ?? "未設定"}</span></div>
                   <div className="col-span-2"><span className="text-muted-foreground">會員 Email：</span>{detail.userEmail ?? "未設定"}</div>
                 </div>
-                <p className="text-xs text-muted-foreground mt-2">此為建立集運單的會員帳戶，與下方收件人資訊分開顯示。</p>
+                <p className="text-xs text-muted-foreground mt-2"><UiText id="copy.7442ec17ae517a6a6115" fallback={"此為建立集運單的會員帳戶，與下方收件人資訊分開顯示。"} /></p>
               </div>
               {/* Recipient Info */}
               <div className="border rounded-lg p-3">
@@ -749,35 +763,8 @@ function AdminShipmentsContent() {
                   {detail.note && <div className="col-span-2"><span className="text-muted-foreground">備註：</span>{detail.note}</div>}
                 </div>
               </div>
-              {/* Cost Summary */}
-              <div className="border rounded-lg p-3">
-                <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-primary" />費用摘要</h4>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-                  {detail.totalWeight && <div><span className="text-muted-foreground">總重量：</span><span className="font-medium">{detail.totalWeight} kg</span></div>}
-                  {detail.totalCbm && <div><span className="text-muted-foreground">總材積：</span><span className="font-medium">{detail.totalCbm} CBM</span></div>}
-                  {detail.totalCost && <div><span className="text-muted-foreground">集運費用：</span><span className="font-bold text-primary">NT$ {formatMoney(detail.totalCost)}</span></div>}
-                  {(detail as any).paymentSurcharge != null && Number((detail as any).paymentSurcharge) > 0 && (() => {
-                    const pm = detail.paymentMethod ?? "";
-                    const isNbp = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(pm);
-                    const isEcp = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(pm);
-                    const surcharge = Number((detail as any).paymentSurcharge);
-                    const baseCost = Number(detail.totalCost ?? 0);
-                    return (
-                      <>
-                        <div><span className="text-muted-foreground">{isNbp ? "藍新" : isEcp ? "綠界" : "線上"}手續費：</span><span className="text-orange-600 font-medium">NT$ {formatMoney(surcharge)}</span></div>
-                        <div><span className="text-muted-foreground">實付金額：</span><span className="font-bold text-orange-700">NT$ {formatMoney((baseCost + surcharge))}</span></div>
-                      </>
-                    );
-                  })()}
-                  {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span><span className="font-mono">{detail.trackingNumberTW}</span></div>}
-                  {detail.feeAdjustNote && (
-                    <div className="col-span-2 mt-1 bg-amber-50 border border-amber-200 rounded p-2">
-                      <span className="text-amber-700 text-xs font-medium">⚠ 價格調整備註：</span>
-                      <span className="text-amber-800 text-xs ml-1">{detail.feeAdjustNote}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
+                </> },
+                { id: "payment", label: "原付款與發票", content: <>
               {/* Payment Proof Section */}
               {detail.paymentProof && (
                 <div className="border rounded-lg p-3">
@@ -801,10 +788,10 @@ function AdminShipmentsContent() {
                     )}
                   </h4>
                   {detail.paymentProof === "WALLET_PAY" ? (
-                    <p className="text-sm text-green-600 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" />此訂單已通過錢包餘額付款</p>
+                    <p className="text-sm text-green-600 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /><UiText id="copy.f58af43b80096083aa30" fallback={"此訂單已通過錢包餘額付款"} /></p>
                   ) : detail.paymentProof?.startsWith("ECPAY:") ? (
                     <div className="space-y-1.5 text-sm">
-                      <p className="text-green-600 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" />綠界線上付款成功（自動確認）</p>
+                      <p className="text-green-600 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /><UiText id="copy.9235b5ed5ff4e09dcbcf" fallback={"綠界線上付款成功（自動確認）"} /></p>
                       <p className="text-xs text-muted-foreground font-mono">交易編號：{detail.paymentProof.replace("ECPAY:", "")}</p>
                       {detail.paymentProofUploadedAt && (
                         <p className="text-xs text-muted-foreground">
@@ -814,7 +801,7 @@ function AdminShipmentsContent() {
                     </div>
                   ) : detail.paymentProof?.startsWith("NEWEBPAY:") ? (
                     <div className="space-y-1.5 text-sm">
-                      <p className="text-green-600 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" />藍新金流線上付款成功（自動確認）</p>
+                      <p className="text-green-600 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /><UiText id="copy.7a3bab0aac88c578902d" fallback={"藍新金流線上付款成功（自動確認）"} /></p>
                       <p className="text-xs text-muted-foreground font-mono">訂單編號：{detail.paymentProof.replace("NEWEBPAY:", "")}</p>
                       {detail.paymentProofUploadedAt && (
                         <p className="text-xs text-muted-foreground">
@@ -857,6 +844,11 @@ function AdminShipmentsContent() {
                   )}
                 </div>
               )}
+              <Button variant="outline" disabled={!!detailRead.failureKind || detailRead.pending} onClick={() => setDetailWork("proof")}><UiText id="copy.f036ba6565d280760b31" fallback={"付款憑證／原操作結果核對"} /></Button>
+              <div className="rounded-lg border p-3"><h4 className="font-semibold">原發票</h4><p>發票號碼：{detail.invoiceNumber ?? "未提供"}</p><p>取消進度：{detail.cancellation?.label ?? "依原取消與發票紀錄核對"}</p><a className="underline" href="/admin/invoices">前往原發票管理核對</a><p className="text-sm">查閱本頁不會開立、作廢發票或重新付款。</p></div>
+                </> },
+                { id: "logistics", label: "物流與量測", content: <>
+                  <AdminActionBar><Button disabled={!!detail.completedAt || !!detailRead.failureKind || detailRead.pending} onClick={() => beginEdit("logistics")}>編輯物流與量測</Button></AdminActionBar>
               {/* Admin Note Inline Edit */}
               <div className="border rounded-lg p-3">
                 <div className="flex items-center justify-between mb-2">
@@ -887,7 +879,7 @@ function AdminShipmentsContent() {
                       className="text-sm"
                       autoFocus
                     />
-                    <div className="flex gap-2 justify-end">
+                    <div className="sticky bottom-0 z-10 flex gap-2 justify-end rounded-lg border bg-background p-3">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -908,7 +900,7 @@ function AdminShipmentsContent() {
                         disabled={saveNoteMutation.isPending}
                       >
                         {saveNoteMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Save className="h-3 w-3 mr-1" />}
-                        儲存
+                        儲存管理員備註
                       </Button>
                     </div>
                   </div>
@@ -918,29 +910,38 @@ function AdminShipmentsContent() {
                   </p>
                 )}
               </div>
-              {/* Quick Approve/Reject for AWAITING_REVIEW */}
-              {detail.paymentMethod === 'TRANSFER' && detail.status !== 'AWAITING_REVIEW' && <Button variant="outline" disabled={!!detailRead.failureKind || detailRead.pending} onClick={() => openProofReview([detail.id])}>付款憑證／原操作結果核對</Button>}
-              {detail.status === "AWAITING_REVIEW" && (
-                <div className="flex gap-2 pt-1">
-                  <Button
-                    className="flex-1 bg-green-600 hover:bg-green-700 text-white"
-                    onClick={() => openProofReview([detail.id], 'APPROVED')}
-                    disabled={!!detail.completedAt || !!detailRead.failureKind || detailRead.pending}
-                  >
-                    <CheckCircle2 className="h-4 w-4 mr-1" />
-                    審核通過
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    className="flex-1"
-                    disabled={!!detail.completedAt || !!detailRead.failureKind || detailRead.pending}
-                    onClick={() => openProofReview([detail.id], 'REJECTED')}
-                  >
-                    <XCircle className="h-4 w-4 mr-1" />
-                    退回
-                  </Button>
+                </> },
+                { id: "fees", label: "費用", content: <>
+                  <AdminActionBar><Button disabled={!!detail.completedAt || !!detailRead.failureKind || detailRead.pending || !!readPackingSnapshot(detail.breakdownJson)} onClick={() => beginEdit("price")}>調整費用</Button></AdminActionBar>
+              {/* Cost Summary */}
+              <div className="border rounded-lg p-3">
+                <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-primary" />費用摘要</h4>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                  {detail.totalWeight && <div><span className="text-muted-foreground">總重量：</span><span className="font-medium">{detail.totalWeight} kg</span></div>}
+                  {detail.totalCbm && <div><span className="text-muted-foreground">總材積：</span><span className="font-medium">{detail.totalCbm} CBM</span></div>}
+                  {detail.totalCost && <div><span className="text-muted-foreground">集運費用：</span><span className="font-bold text-primary">NT$ {formatMoney(detail.totalCost)}</span></div>}
+                  {(detail as any).paymentSurcharge != null && Number((detail as any).paymentSurcharge) > 0 && (() => {
+                    const pm = detail.paymentMethod ?? "";
+                    const isNbp = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(pm);
+                    const isEcp = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(pm);
+                    const surcharge = Number((detail as any).paymentSurcharge);
+                    const baseCost = Number(detail.totalCost ?? 0);
+                    return (
+                      <>
+                        <div><span className="text-muted-foreground">{isNbp ? "藍新" : isEcp ? "綠界" : "線上"}手續費：</span><span className="text-orange-600 font-medium">NT$ {formatMoney(surcharge)}</span></div>
+                        <div><span className="text-muted-foreground">實付金額：</span><span className="font-bold text-orange-700">NT$ {formatMoney((baseCost + surcharge))}</span></div>
+                      </>
+                    );
+                  })()}
+                  {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span><span className="font-mono">{detail.trackingNumberTW}</span></div>}
+                  {detail.feeAdjustNote && (
+                    <div className="col-span-2 mt-1 bg-amber-50 border border-amber-200 rounded p-2">
+                      <span className="text-amber-700 text-xs font-medium">⚠ 價格調整備註：</span>
+                      <span className="text-amber-800 text-xs ml-1">{detail.feeAdjustNote}</span>
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
                       {/* Cost Breakdown */}
               {detail.breakdownJson && (
                 <div className="border rounded-lg p-3">
@@ -981,6 +982,8 @@ function AdminShipmentsContent() {
 
               <AdditionalServices rows={detail.additionalServiceDisplay} raw={detail.additionalServices} />
 
+                </> },
+                { id: "packages", label: "包裹與分箱", content: <>
               {/* Packages Detail */}
               {detail.packages?.length > 0 && (
                 <div className="border rounded-lg p-3">
@@ -1117,6 +1120,26 @@ function AdminShipmentsContent() {
                             </div>
                           </div>
                         )}
+                        {/* Product URL */}
+                        {pkg.productUrl && (
+                          <div className="mt-1 space-y-0.5">
+                            <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline">
+                              🔗 商品連結 ↗
+                            </a>
+                            <p className="text-xs text-muted-foreground font-mono break-all select-all" title={pkg.productUrl}>
+                              {pkg.productUrl.length > 100 ? pkg.productUrl.substring(0, 100) + '…' : pkg.productUrl}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                    })}
+                  </div>
+                </div>
+              )}
+                </> },
+                { id: "photos", label: "照片", content: <>
+                  {detail.packages?.map((pkg: any) => <div key={pkg.id} className="rounded-lg border p-3"><h4>{pkg.productName ?? "包裹"} · {pkg.trackingNumber}</h4>
                         {/* Warehouse Images */}
                         {pkg.warehouseImages?.length > 0 && (
                           <div className="mt-2">
@@ -1155,27 +1178,21 @@ function AdminShipmentsContent() {
                             </div>
                           </div>
                         )}
-                        {/* Product URL */}
-                        {pkg.productUrl && (
-                          <div className="mt-1 space-y-0.5">
-                            <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline">
-                              🔗 商品連結 ↗
-                            </a>
-                            <p className="text-xs text-muted-foreground font-mono break-all select-all" title={pkg.productUrl}>
-                              {pkg.productUrl.length > 100 ? pkg.productUrl.substring(0, 100) + '…' : pkg.productUrl}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    );
-                    })}
-                  </div>
-                </div>
-              )}
+                  </div>)}
+                </> },
+                { id: "history", label: "處理紀錄", content: <>
+                  <h4 className="font-semibold">物流處理紀錄</h4>
+                  {detail.statusEvents?.length ? detail.statusEvents.map((event: any) => <article className="rounded-lg border p-3" key={event.id}><p>{STATUS_MAP[event.previousStatus]?.label ?? event.previousStatus ?? "未提供"} → {STATUS_MAP[event.status]?.label ?? event.status ?? "未提供"}</p><p>{formatDate(event.createdAt)} · {event.actorUserId ?? "未提供"}</p>{event.reason && <p className="whitespace-pre-wrap">原因：{event.reason}</p>}</article>) : <p>目前沒有物流處理紀錄。</p>}
+                  <h4 className="font-semibold">付款憑證歷史</h4>
+                  {detail.proofReview?.history?.map((event: any) => <article className="rounded-lg border p-3" key={event.id}><p>{({ SUBMITTED: "憑證送審", LEGACY_CAPTURE: "原憑證紀錄", REVIEW_STARTED: "開始核對", APPROVED: "核准", REJECTED: "退回" } as Record<string, string>)[event.eventType] ?? event.eventType} · {formatDate(event.createdAt)}</p>{event.customerReason && <p>{event.customerReason}</p>}</article>)}
+                </> },
+              ]} />
+              <AdminActionBar><Button variant="outline" onClick={() => setPrintId(detail.id)}>列印集運單／報關明細</Button><Button variant="outline" disabled={detailRead.pending} onClick={() => { void detailRead.reload(); }}>更新原單資料（只讀）</Button></AdminActionBar>
             </div>
           ) : null}
-        </DialogContent>
-      </Dialog>
+        </AdminRecordShell>
+        </ShipmentWorkspaceSafety>
+      </div>}
 
       {/* Payment Proof Lightbox */}
       <Dialog open={!!proofImageUrl} onOpenChange={(o) => !o && setProofImageUrl(null)}>
@@ -1413,7 +1430,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", marginBottom: "6px" }}>
           <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" style={{ height: "40px", width: "auto", objectFit: "contain" }} />
           <div>
-            <h1 style={{ fontSize: "22px", margin: "0", letterSpacing: "2px", fontWeight: '400' }}>小跑豬家具專線 — 集運單</h1>
+            <h1 style={{ fontSize: "22px", margin: "0", letterSpacing: "2px", fontWeight: '400' }}><UiText id="copy.9fc6a67401bc304dc4d9" fallback={"小跑豬家具專線 — 集運單"} /></h1>
             <div style={{ fontSize: "11px", color: "#666", marginTop: "2px" }}>PIGGY EXPRESS LOGISTICS — SHIPMENT ORDER</div>
           </div>
         </div>
@@ -1458,7 +1475,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
       {pkgs.length === 0 ? (
         <div style={{ color: "#666", fontSize: "12px", padding: "10px", background: "#fafafa", border: "1px solid #eee", borderRadius: "4px", marginBottom: "10px" }}>
           <p style={{ margin: "0 0 4px", fontWeight: '400' }}>包裹資料尚未同步</p>
-          <p style={{ margin: "0", color: "#888" }}>此集運單包含 {detail.packageCount ?? 0} 件包裹，包裹詳細資料將在系統完成同步後顯示。如需查看包裹明細，請至集運單詳情頁確認。</p>
+          <p style={{ margin: "0", color: "#888" }}>此集運單包含 {detail.packageCount ?? 0}<UiText id="copy.4e350f670c909261bb87" fallback={"件包裹，包裹詳細資料將在系統完成同步後顯示。如需查看包裹明細，請至集運單詳情頁確認。"} /></p>
         </div>
       ) : (
         <>
@@ -1567,7 +1584,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
           </div>
         ))}
       </div>
-      <div style={{ marginTop: "8px", fontSize: "10px", color: "#888", textAlign: "center" }}>本單據由系統自動產生 · 列印日期：{new Date().toLocaleDateString("zh-TW")} · 如有疑問請聯繫客服</div>
+      <div style={{ marginTop: "8px", fontSize: "10px", color: "#888", textAlign: "center" }}><UiText id="copy.0df30c0e12daf87694ad" fallback={"本單據由系統自動產生 · 列印日期："} />{new Date().toLocaleDateString("zh-TW")} · 如有疑問請聯繫客服</div>
     </div>
   );
 }
@@ -1627,7 +1644,7 @@ function CustomsPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", marginBottom: "6px" }}>
           <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" style={{ height: "40px", width: "auto", objectFit: "contain" }} />
           <div>
-            <h1 style={{ fontSize: "22px", margin: "0", letterSpacing: "2px", fontWeight: '400' }}>小跑豬家具專線 — 報關明細表</h1>
+            <h1 style={{ fontSize: "22px", margin: "0", letterSpacing: "2px", fontWeight: '400' }}><UiText id="copy.c13a00cbb14bfc481cb1" fallback={"小跑豬家具專線 — 報關明細表"} /></h1>
             <div style={{ fontSize: "11px", color: "#666", marginTop: "2px" }}>PIGGY EXPRESS LOGISTICS — CUSTOMS DECLARATION</div>
           </div>
         </div>
@@ -1662,7 +1679,7 @@ function CustomsPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
       {pkgs.length === 0 ? (
         <div style={{ color: "#666", fontSize: "12px", padding: "10px", background: "#fafafa", border: "1px solid #eee", borderRadius: "4px", marginBottom: "10px" }}>
           <p style={{ margin: "0 0 4px", fontWeight: '400' }}>包裹資料尚未同步</p>
-          <p style={{ margin: "0", color: "#888" }}>此集運單包含 {detail.packageCount ?? 0} 件包裹，包裹詳細資料將在系統完成同步後顯示。</p>
+          <p style={{ margin: "0", color: "#888" }}>此集運單包含 {detail.packageCount ?? 0}<UiText id="copy.f560819706fb92b507cd" fallback={"件包裹，包裹詳細資料將在系統完成同步後顯示。"} /></p>
         </div>
       ) : (
         <>
@@ -1733,8 +1750,8 @@ function CustomsPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
 
       {/* Notes */}
       <div style={{ marginTop: "12px", fontSize: "11px", color: "#555", padding: "6px 10px", background: "#f9f9f9", border: "1px solid #eee", borderRadius: "3px" }}>
-        <p style={{ margin: "2px 0" }}>* 本報關明細僅供參考，實際報關以海關核定為準。</p>
-        <p style={{ margin: "2px 0" }}>* 所有進口貨物均依中華民國海關規定辦理報關手續。</p>
+        <p style={{ margin: "2px 0" }}><UiText id="copy.dfe2675f1609714d1c6d" fallback={"* 本報關明細僅供參考，實際報關以海關核定為準。"} /></p>
+        <p style={{ margin: "2px 0" }}><UiText id="copy.ed03dacf798eb2d75d4a" fallback={"* 所有進口貨物均依中華民國海關規定辦理報關手續。"} /></p>
       </div>
 
       {/* Signatures */}
@@ -1807,7 +1824,7 @@ function BatchPrintCustomsDialog({ open, onOpenChange, details, loading }: {
               <div style={{ textAlign: "center", borderBottom: "2px solid #333", paddingBottom: "8px", marginBottom: "12px" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", marginBottom: "4px" }}>
                   <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" style={{ height: "32px", width: "auto", objectFit: "contain" }} />
-                  <h1 style={{ fontSize: "18px", margin: "0", letterSpacing: "2px" }}>小跑豬物流 — 批量報關清單</h1>
+                  <h1 style={{ fontSize: "18px", margin: "0", letterSpacing: "2px" }}><UiText id="copy.63bfad3ac5b9fb87c1ed" fallback={"小跑豬物流 — 批量報關清單"} /></h1>
                 </div>
                 <div style={{ fontSize: "11px", color: "#555" }}>
                   列印日期：{new Date().toLocaleDateString("zh-TW")} &nbsp;|&nbsp; 共 {details.length} 筆集運單
@@ -1889,9 +1906,7 @@ function BatchPrintCustomsDialog({ open, onOpenChange, details, loading }: {
                 );
               })}
 
-              <div style={{ marginTop: "8px", fontSize: "10px", color: "#888", textAlign: "center" }}>
-                * 本報關清單由系統自動產生，如有疑問請聯繫客服。
-              </div>
+              <div style={{ marginTop: "8px", fontSize: "10px", color: "#888", textAlign: "center" }}><UiText id="copy.9faef00c6be4847be84b" fallback={"* 本報關清單由系統自動產生，如有疑問請聯繫客服。"} /></div>
             </div>
 
             <DialogFooter className="gap-2">

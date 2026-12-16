@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useAutomaticReconciliation, readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getWebSession, subscribeWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
@@ -453,16 +454,12 @@ function CheckoutDraftContent() {
   return (
     <>
       {new URLSearchParams(search).has("item") && (
-        <Notice>
-          立即購買：本次只結帳此規格，其他購物車商品保留；若已有相同規格，數量已合併，請核對明細。
-        </Notice>
+        <Notice><UiText id="copy.9afde13eb07567ffd0cd" fallback={"立即購買：本次只結帳此規格，其他購物車商品保留；若已有相同規格，數量已合併，請核對明細。"} /></Notice>
       )}
-      <Notice>
-        一次全額銀行轉帳，訂單成立後顯示付款帳戶。成立時會再次確認售價與可售數量。
-      </Notice>
-      {data?.campaign&&<Notice>活動模式：本次分單一件，條款 {data.campaign.termsVersion}；只使用server簽名活動價格。一般商品價格不變。</Notice>}
-      {!!data?.shoppingCreditMoneyCents&&<Notice>購物金折抵已列入本次簽名明細；只扣原來源購物金，不扣星星老闆帳本或舊wallet，剩餘BASE款須人工全額核款。</Notice>}
-      {selected.length===1&&selected[0].quantity===1&&<div><label>購物金折抵（NT$，需重新讀取簽名明細）<Input value={creditDraft} onChange={e=>setCreditDraft(e.target.value)} disabled={busy||!!attempt}/></label><Button type="button" variant="outline" disabled={busy||!!attempt} onClick={()=>{const p=new URLSearchParams(search);if(!/^\d+(\.\d{1,2})?$/.test(creditDraft))return;const [whole,fraction=""]=creditDraft.split(".");const cents=Number(whole)*100+Number(fraction.padEnd(2,"0"));if(!Number.isSafeInteger(cents)||cents<1)return;p.set("item",String(selected[0].id));p.set("credit",String(cents));setReview(null);navigate(`/mall/checkout?${p}`);}}>重新取得折抵簽名價格</Button></div>}
+      <Notice><UiText id="copy.e4838da2a42fa13a0af4" fallback={"一次全額銀行轉帳，訂單成立後顯示付款帳戶。成立時會再次確認售價與可售數量。"} /></Notice>
+      {data?.campaign&&<Notice><UiText id="copy.e7000e0756fd9afdee99" fallback={"活動模式：本次分單一件，條款 "} />{data.campaign.termsVersion}<UiText id="copy.bffba4eb5de88583f8d4" fallback={"；只使用server簽名活動價格。一般商品價格不變。"} /></Notice>}
+      {!!data?.shoppingCreditMoneyCents&&<Notice><UiText id="copy.883b5e5d4896441ba24b" fallback={"購物金折抵已列入本次簽名明細；只扣原來源購物金，不扣星星老闆帳本或舊wallet，剩餘BASE款須人工全額核款。"} /></Notice>}
+      {selected.length===1&&selected[0].quantity===1&&<div><label><UiText id="copy.fdfc4c1b6d99151ce007" fallback={"購物金折抵（NT$，需重新讀取簽名明細）"} /><Input value={creditDraft} onChange={e=>setCreditDraft(e.target.value)} disabled={busy||!!attempt}/></label><Button type="button" variant="outline" disabled={busy||!!attempt} onClick={()=>{const p=new URLSearchParams(search);if(!/^\d+(\.\d{1,2})?$/.test(creditDraft))return;const [whole,fraction=""]=creditDraft.split(".");const cents=Number(whole)*100+Number(fraction.padEnd(2,"0"));if(!Number.isSafeInteger(cents)||cents<1)return;p.set("item",String(selected[0].id));p.set("credit",String(cents));setReview(null);navigate(`/mall/checkout?${p}`);}}>重新取得折抵簽名價格</Button></div>}
       <FeeNotice />
       <CartChangeSummary changes={changes.changes} onViewed={changes.acknowledgeViewed}/>
       <UnavailableItems items={data?.items ?? []} disabled={true} onUpdated={async()=>{setReview(null);return cart.refetch();}}/>
@@ -487,9 +484,7 @@ function CheckoutDraftContent() {
               會員：{memberName || "姓名待確認"} ·{" "}
               {user?.memberNo || "會員 RP 號待確認"}
             </p>
-            <p className="text-sm text-muted-foreground">
-              商品送達指定倉庫後，將依您的會員編號辦理入庫。
-            </p>
+            <p className="text-sm text-muted-foreground"><UiText id="copy.0cc4a2c9ca8207d6665c" fallback={"商品送達指定倉庫後，將依您的會員編號辦理入庫。"} /></p>
             {cartGroups(selected)
               .filter(g => g.items[0].deliveryMode === "WAREHOUSE")
               .map(g => (
@@ -543,14 +538,10 @@ function CheckoutDraftContent() {
                 />
                 {fieldError("address")}
               </div>
-              <p className="text-sm text-muted-foreground">
-                同一份台灣收件資料僅供本次直送商品；送倉群組不保存，後續集運另行安排。
-              </p>
+              <p className="text-sm text-muted-foreground"><UiText id="copy.b6ceac1d839ca5db8836" fallback={"同一份台灣收件資料僅供本次直送商品；送倉群組不保存，後續集運另行安排。"} /></p>
             </fieldset>
           ) : (
-            <Notice>
-              送倉配送，無台灣收件資料。商品送至各指定倉庫，後續集運另行安排收件及運費。
-            </Notice>
+            <Notice><UiText id="copy.0ee8923d25fabe2e5795" fallback={"送倉配送，無台灣收件資料。商品送至各指定倉庫，後續集運另行安排收件及運費。"} /></Notice>
           )}
           <fieldset disabled={frozen} className={`${panelClass} space-y-4`}>
             <legend className="sr-only">發票資料</legend>
@@ -571,9 +562,7 @@ function CheckoutDraftContent() {
             </div>
             {invoiceType === "COMPANY" ? (
               <>
-                <p className="mall-critical">
-                  企業發票必填：8 碼統編＋公司抬頭
-                </p>
+                <p className="mall-critical"><UiText id="copy.5cdc7ff01b4fd83b5732" fallback={"企業發票必填：8 碼統編＋公司抬頭"} /></p>
                 <div className="space-y-2">
                   <Label htmlFor="tax-id">公司統一編號</Label>
                   <Input
@@ -615,9 +604,7 @@ function CheckoutDraftContent() {
                   {...fieldProps("buyerName")}
                 />
                 {fieldError("buyerName")}
-                <p className="text-sm text-muted-foreground">
-                  僅供個人發票，不是配送地址。
-                </p>
+                <p className="text-sm text-muted-foreground"><UiText id="copy.bd315ab455893a2be9b6" fallback={"僅供個人發票，不是配送地址。"} /></p>
               </div>
             )}
             <div className="space-y-2">
@@ -632,11 +619,9 @@ function CheckoutDraftContent() {
                 {...fieldProps("email")}
               />
               {fieldError("email")}
-              {(invoiceProfile.error || (invoiceProfile.data && !Object.hasOwn(invoiceProfile.data,"invoiceEmail"))) && <p role="status" className="text-sm text-muted-foreground">發票寄送預設暫未取得，可手動填寫；這不代表登入 Email 已驗證。</p>}
+              {(invoiceProfile.error || (invoiceProfile.data && !Object.hasOwn(invoiceProfile.data,"invoiceEmail"))) && <p role="status" className="text-sm text-muted-foreground"><UiText id="copy.27bfcad1cb898e3cbd6d" fallback={"發票寄送預設暫未取得，可手動填寫；這不代表登入 Email 已驗證。"} /></p>}
             </div>
-            <p className="text-sm text-muted-foreground">
-              成立訂單後保留此次發票資料，核款及費用確認後的開立進度可在訂單查看。
-            </p>
+            <p className="text-sm text-muted-foreground"><UiText id="copy.d917c9aaadd8380cfc16" fallback={"成立訂單後保留此次發票資料，核款及費用確認後的開立進度可在訂單查看。"} /></p>
           </fieldset>
           <div className={`${panelClass} mall-customer-note space-y-2`}>
             <Label htmlFor="customer-note">訂單備註（選填）</Label>
@@ -648,9 +633,7 @@ function CheckoutDraftContent() {
               onChange={e => setNote(e.target.value)}
               className="min-h-24 text-base"
             />
-            <p className="text-sm text-muted-foreground">
-              最多 2000 字，成立後不可編輯；客服可查看此備註。
-            </p>
+            <p className="text-sm text-muted-foreground"><UiText id="copy.47980e59c719755dd2ca" fallback={"最多 2000 字，成立後不可編輯；客服可查看此備註。"} /></p>
           </div>
         </div>
         <aside className={`${panelClass} space-y-4 lg:sticky lg:top-28`}>
@@ -690,13 +673,9 @@ function CheckoutDraftContent() {
             </div>
           )}
           {attempt && (
-            <Notice warning>
-              正在確認同一筆訂單結果，請勿重複建立其他訂單。
-            </Notice>
+            <Notice warning><UiText id="copy.f8ffda338fb2ad6f8a1c" fallback={"正在確認同一筆訂單結果，請勿重複建立其他訂單。"} /></Notice>
           )}
-          <p className="text-sm text-muted-foreground">
-            直送另計費用尚待客服確認，不視為零元；後續報價需您同意，非零費用須全額補款核准。
-          </p>
+          <p className="text-sm text-muted-foreground"><UiText id="copy.f775008a4c266ea39946" fallback={"直送另計費用尚待客服確認，不視為零元；後續報價需您同意，非零費用須全額補款核准。"} /></p>
           {!attempt && (
             <>
               <Button
@@ -718,9 +697,7 @@ function CheckoutDraftContent() {
                   onChange={e => reviewNow(e.target.checked)}
                   className="mt-1 h-5 w-5 shrink-0 accent-primary"
                 />
-                <span>
-                  我已核對最新商品、規格、數量、配送方式、原價／活動有效價與費用包含範圍，並確認收件及發票資料。
-                </span>
+                <span><UiText id="copy.501a619d9f28614c918b" fallback={"我已核對最新商品、規格、數量、配送方式、原價／活動有效價與費用包含範圍，並確認收件及發票資料。"} /></span>
               </label>
             </>
           )}

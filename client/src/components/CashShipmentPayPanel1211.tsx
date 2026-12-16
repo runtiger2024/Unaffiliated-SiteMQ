@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import {
   useEffect,
   useMemo,
@@ -152,7 +153,7 @@ function ScopedCashShipment1211(
   if (!cashScopeCurrent1211(scope))
     return (
       <section className="cash1211">
-        <p role="status">登入身分已變更，請重新確認。</p>
+        <p role="status"><UiText id="copy.542486b50fa63f4018c8" fallback={"登入身分已變更，請重新確認。"} /></p>
       </section>
     );
   const localEligible =
@@ -184,9 +185,7 @@ function ScopedCashShipment1211(
       }
     >
       <h2>現金抵用集運運費</h2>
-      <p>
-        只適用已存在、已核價、未付的集運單。已有積分先依原規則折抵，再以現金付款；現金不改變原應收與付款金額。抵用後不可新增積分折抵或修改抵用額。
-      </p>
+      <p><UiText id="copy.cbb06916cb48f26d756e" fallback={"只適用已存在、已核價、未付的集運單。已有積分先依原規則折抵，再以現金付款；現金不改變原應收與付款金額。抵用後不可新增積分折抵或修改抵用額。"} /></p>
       {!irrevocable &&
         (!localEligible ? (
           <p className="cash1211-notice">
@@ -201,9 +200,7 @@ function ScopedCashShipment1211(
             <label
               className="cash1211-label"
               htmlFor={`cash1211-amount-${shipmentId}`}
-            >
-              現金抵用金額（NT$，最多兩位小數）
-            </label>
+            ><UiText id="copy.db13cc8b5c59048fcf8e" fallback={"現金抵用金額（NT$，最多兩位小數）"} /></label>
             <input
               id={`cash1211-amount-${shipmentId}`}
               inputMode="decimal"
@@ -215,9 +212,7 @@ function ScopedCashShipment1211(
               }}
             />
             {amount && cents === null && (
-              <p role="alert">
-                請輸入有效台幣金額，最多兩位小數；不會自動四捨五入。
-              </p>
+              <p role="alert"><UiText id="copy.00541e3622135ec0398a" fallback={"請輸入有效台幣金額，最多兩位小數；不會自動四捨五入。"} /></p>
             )}
             <button
               type="button"
@@ -226,16 +221,14 @@ function ScopedCashShipment1211(
                 setApproved(false);
                 void controller.preview(cents!);
               }}
-            >
-              重新讀取並預覽抵用（尚未扣款）
-            </button>
+            ><UiText id="copy.27079effdb648167f6a9" fallback={"重新讀取並預覽抵用（尚未扣款）"} /></button>
           </>
         ))}
       {p && !irrevocable && (
         <div className="cash1211-preview" aria-live="polite">
           <h3>抵用預覽 · 尚未扣款</h3>
           <dl className="cash1211-breakdown">
-            <dt>原應收 D（既有積分折抵後）</dt>
+            <dt><UiText id="copy.4ce1a8f16dc26192d1d7" fallback={"原應收 D（既有積分折抵後）"} /></dt>
             <dd>{cashMoney1211(p.feeCents)}</dd>
             <dt>可用現金</dt>
             <dd>{cashMoney1211(p.availableCashCents)}</dd>
@@ -257,25 +250,19 @@ function ScopedCashShipment1211(
             </dd>
           </dl>
           {!p.eligible ? (
-            <p className="cash1211-notice">
-              本單不符合現金抵用資格：{p.ineligibleReason ?? "資格尚未確認"}
+            <p className="cash1211-notice"><UiText id="copy.17639113ed06cda00646" fallback={"本單不符合現金抵用資格："} />{p.ineligibleReason ?? "資格尚未確認"}
             </p>
           ) : p.requestedCashCents === "0" ? (
-            <p>此預覽未選用現金，尚未扣款。</p>
+            <p><UiText id="copy.cd1852d71943e4caf65e" fallback={"此預覽未選用現金，尚未扣款。"} /></p>
           ) : (
             <>
-              <p>
-                請核對 D = C +
-                T。確認後即扣除現金；部分抵用仍須轉帳餘款，不能以預覽視為已付款。
-              </p>
+              <p><UiText id="copy.351b4b5b57b91034c5a4" fallback={"請核對 D = C + T。確認後即扣除現金；部分抵用仍須轉帳餘款，不能以預覽視為已付款。"} /></p>
               <label className="cash1211-confirm">
                 <input
                   type="checkbox"
                   checked={approved}
                   onChange={event => setApproved(event.target.checked)}
-                />
-                我已核對抵用金額與餘款，同意最後確認扣款。
-              </label>
+                /><UiText id="copy.64526f1f836d85104dee" fallback={"我已核對抵用金額與餘款，同意最後確認扣款。"} /></label>
               <button
                 type="button"
                 disabled={!canConfirm}
@@ -289,7 +276,7 @@ function ScopedCashShipment1211(
       )}
       <div aria-live="polite">
         {state.phase === "applying" && (
-          <p>正在送出原現金抵用，請勿再次付款。</p>
+          <p><UiText id="copy.7937e8adc0834c8773f7" fallback={"正在送出原現金抵用，請勿再次付款。"} /></p>
         )}
         {state.error && (
           <p role="alert" className="cash1211-notice">
@@ -319,11 +306,9 @@ function ScopedCashShipment1211(
               {state.result.shipmentStatus}
             </p>
             {state.result.mode === "CASH_FULL" ? (
-              <p>此款使用現金，並非銀行轉帳；不需建立轉帳憑證。</p>
+              <p><UiText id="copy.e3c9c9111bb61b284ac6" fallback={"此款使用現金，並非銀行轉帳；不需建立轉帳憑證。"} /></p>
             ) : (
-              <p>
-                請待原集運單重新讀取後，依原轉帳／憑證流程繳付餘款；本面板不提交憑證。
-              </p>
+              <p><UiText id="copy.ab96b9e264cc464d5b18" fallback={"請待原集運單重新讀取後，依原轉帳／憑證流程繳付餘款；本面板不提交憑證。"} /></p>
             )}
           </div>
         )}
@@ -350,9 +335,7 @@ function ScopedCashShipment1211(
           type="button"
           disabled={state.phase === "applying" || state.checkingReceipt}
           onClick={() => void controller.receipt()}
-        >
-          查看原付款結果（不重新扣款）
-        </button>
+        ><UiText id="copy.a2222fe7e047f28ad22e" fallback={"查看原付款結果（不重新扣款）"} /></button>
       )}
     </section>
   );

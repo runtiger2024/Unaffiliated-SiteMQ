@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { LanguageSwitcher, LanguageMenuItems } from "@/components/LanguageSwitcher";
@@ -101,9 +102,7 @@ function LoginScreen() {
             </>
           )}
         </div>
-          <p className="text-center text-xs leading-5 text-muted-foreground">
-          登入即表示同意我們的服務條款與隱私政策
-        </p>
+          <p className="text-center text-xs leading-5 text-muted-foreground"><UiText id="copy.4da26be732b3f7d6ee5b" fallback={"登入即表示同意我們的服務條款與隱私政策"} /></p>
       </div>
     </div>
   );

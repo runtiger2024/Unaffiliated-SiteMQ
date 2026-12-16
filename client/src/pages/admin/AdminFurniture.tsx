@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,7 @@ function AdminFurnitureContent() {
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight">傢俱訂單管理</h1>
-        <p className="text-muted-foreground">管理用戶的傢俱代購需求，更新狀態與報價</p>
+        <p className="text-muted-foreground"><UiText id="copy.726e47bee23755aa3a59" fallback={"管理用戶的傢俱代購需求，更新狀態與報價"} /></p>
       </div>
 
       {/* Search */}

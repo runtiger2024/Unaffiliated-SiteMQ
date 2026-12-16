@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useState, useEffect, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
@@ -6,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { AdminActionBar, useAdminLeaveGuard } from "@/components/admin/AdminWorkspaces";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -54,16 +56,25 @@ export default function AdminInvoiceSettings() {
   const [testingConnection, setTestingConnection] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<"idle" | "success" | "error">("idle");
   const [connectionMessage, setConnectionMessage] = useState("");
-  // Ref to prevent useEffect from overriding state after save
+  const [dirty, setDirty] = useState(false);
+  const [unknown, setUnknown] = useState(false);
+  const [saveNotice, setSaveNotice] = useState("");
+  const saveFlight = useRef(false);
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+  const canLeave = useAdminLeaveGuard(dirty, saving || testingConnection || unknown);
+  const [activeTab, setActiveTab] = useState("api");
+  // 保存後保留當前表單，直到取得新的設定。
   const skipNextEffect = useRef(false);
 
-  const { data: settingsList } = trpc.admin.settings.list.useQuery({});
+  const settingsQuery = trpc.admin.settings.list.useQuery({}, { retry: false });
+  const { data: settingsList } = settingsQuery;
   const upsertSetting = trpc.admin.settings.upsert.useMutation();
   const testConnectionMutation = trpc.admin.invoices.testConnection.useMutation();
   const utils = trpc.useUtils();
 
   useEffect(() => {
-    if (settingsList) {
+    if (settingsList && !dirtyRef.current && !unknown && !saveFlight.current) {
       if (skipNextEffect.current) {
         skipNextEffect.current = false;
         return;
@@ -76,16 +87,18 @@ export default function AdminInvoiceSettings() {
           // parseBool: handle both boolean and string values from PostgreSQL JSON
           auto[s.key] = s.value === true || s.value === "true";
         }
+        if (s.key === "amego_mode") inv[s.key] = String(s.value ?? "test");
         if (s.key === "invoice_default_carrier_type") setDefaultCarrierType(String(s.value ?? "1"));
         if (s.key === "invoice_default_tax_type") setDefaultTaxType(String(s.value ?? "1"));
       });
       setInvoiceSettings(inv);
       setAutoSettings(auto);
     }
-  }, [settingsList]);
+  }, [settingsList, unknown]);
 
   const handleSave = async () => {
-    setSaving(true);
+    if (saveFlight.current || unknown || saving || testingConnection || settingsQuery.isLoading || settingsQuery.isError) return;
+    saveFlight.current = true; setSaving(true);
     try {
       for (const [key, value] of Object.entries(invoiceSettings)) {
         if (value !== undefined) await upsertSetting.mutateAsync({ key, value });
@@ -96,27 +109,42 @@ export default function AdminInvoiceSettings() {
       await upsertSetting.mutateAsync({ key: "invoice_default_carrier_type", value: defaultCarrierType });
       await upsertSetting.mutateAsync({ key: "invoice_default_tax_type", value: defaultTaxType });
       toast.success("發票設定已儲存");
+      setDirty(false); setSaveNotice("發票設定已儲存");
       skipNextEffect.current = true;
       utils.admin.settings.list.invalidate();
     } catch (err: any) {
-      toast.error(err.message || "儲存失敗");
+      setUnknown(true); setSaveNotice(err.message || "儲存結果待確認，請核對已儲存設定。");
     } finally {
-      setSaving(false);
+      saveFlight.current = false; setSaving(false);
     }
   };
 
+  const checkSaved = async () => {
+    const result = await settingsQuery.refetch();
+    if (result.isError || !Array.isArray(result.data)) { setSaveNotice("目前無法核對已儲存設定。"); return; }
+    const expected = { ...invoiceSettings, ...Object.fromEntries(Object.entries(autoSettings).map(([key, value]) => [key, String(value)])), invoice_default_carrier_type: defaultCarrierType, invoice_default_tax_type: defaultTaxType };
+    const saved = result.data;
+    if (Object.entries(expected).every(([key, value]) => saved.some(row => row.key === key && String(row.value ?? "") === value))) {
+      setUnknown(false); setDirty(false); setSaveNotice("已確認發票設定儲存完成。");
+    } else setSaveNotice("已儲存設定與草稿不同，儲存結果仍待確認。");
+  };
   const handleTestConnection = async () => {
+    if (saveFlight.current || unknown || saving || testingConnection || settingsQuery.isLoading || settingsQuery.isError) return;
     const ban = invoiceSettings.amego_company_ban;
     const apiKey = invoiceSettings.amego_api_key;
     if (!ban || !apiKey) {
       toast.error("請先填寫公司統一編號和 App Key");
       return;
     }
-    // 先儲存設定，再測試連線（確保後端讀到最新值）
+    saveFlight.current = true; setTestingConnection(true);
+    // 連線測試使用已保存的公司統編與金鑰。
     try {
       await upsertSetting.mutateAsync({ key: "amego_company_ban", value: ban });
       await upsertSetting.mutateAsync({ key: "amego_api_key", value: apiKey });
-    } catch { /* ignore */ }
+    } catch (error: any) {
+      setUnknown(true); setSaveNotice(error.message || "設定儲存結果待確認，未進行連線測試。");
+      saveFlight.current = false; setTestingConnection(false); return;
+    }
 
     setTestingConnection(true);
     setConnectionStatus("idle");
@@ -137,7 +165,7 @@ export default function AdminInvoiceSettings() {
       setConnectionMessage(err.message || "連線失敗");
       toast.error(`連線失敗：${err.message}`);
     } finally {
-      setTestingConnection(false);
+      saveFlight.current = false; setTestingConnection(false);
     }
   };
 
@@ -146,13 +174,13 @@ export default function AdminInvoiceSettings() {
 
   return (
     <AdminDashboardLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
+      <div className="min-w-0 space-y-6 break-words">
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">發票設定</h1>
-            <p className="text-muted-foreground mt-1">設定光茂電子發票 API 和自動開立規則</p>
+            <p className="text-muted-foreground mt-1"><UiText id="copy.f4b0dcaa0b4c310d2c2e" fallback={"設定光茂電子發票 API 和自動開立規則"} /></p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {!hasApiConfig && (
               <Badge variant="destructive" className="text-xs">
                 <AlertTriangle className="w-3 h-3 mr-1" /> API 未設定
@@ -167,8 +195,8 @@ export default function AdminInvoiceSettings() {
           </div>
         </div>
 
-        <Tabs defaultValue="api">
-          <TabsList className="grid w-full grid-cols-3">
+        <Tabs value={activeTab} onValueChange={next => { if (!saving && !testingConnection && (!dirty || canLeave())) setActiveTab(next); }}>
+          <TabsList className="sticky top-0 z-10 flex h-auto w-full flex-wrap gap-1">
             <TabsTrigger value="api">API 設定</TabsTrigger>
             <TabsTrigger value="auto">自動開立規則</TabsTrigger>
             <TabsTrigger value="defaults">預設參數</TabsTrigger>
@@ -178,12 +206,10 @@ export default function AdminInvoiceSettings() {
           <TabsContent value="api" className="space-y-4 mt-4">
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
+                <CardTitle className="flex min-w-0 flex-wrap items-center gap-2">
                   <FileText className="w-5 h-5" /> 光茂電子發票 API
                 </CardTitle>
-                <CardDescription>
-                  設定光茂電子發票的 API 認證資訊。認證方式：表單編碼與 MD5 簽名。
-                  <a href="https://invoice.amego.tw/api_doc/" target="_blank" rel="noopener noreferrer"
+                <CardDescription><UiText id="copy.1aad22de57fd0ac87d28" fallback={"設定光茂電子發票的 API 認證資訊。認證方式：表單編碼與 MD5 簽名。"} /><a href="https://invoice.amego.tw/api_doc/" target="_blank" rel="noopener noreferrer"
                     className="text-primary ml-1 hover:underline">查看 API 文件 →</a>
                 </CardDescription>
               </CardHeader>
@@ -191,11 +217,11 @@ export default function AdminInvoiceSettings() {
                 {INVOICE_KEYS.map(({ key, label, placeholder, type }) => (
                   <div key={key} className="space-y-1.5">
                     <Label>{label}</Label>
-                    <Input
+                    <Input disabled={saving || testingConnection || unknown}
                       type={type}
                       placeholder={placeholder}
                       value={invoiceSettings[key] || ""}
-                      onChange={(e) => setInvoiceSettings(prev => ({ ...prev, [key]: e.target.value }))}
+                      onChange={(e) => { setDirty(true); setInvoiceSettings(prev => ({ ...prev, [key]: e.target.value })); }}
                     />
                   </div>
                 ))}
@@ -203,13 +229,11 @@ export default function AdminInvoiceSettings() {
                 {/* 環境模式 */}
                 <div className="space-y-1.5">
                   <Label>環境模式</Label>
-                  <div className="flex items-center gap-3 p-3 rounded-lg border bg-muted/30">
-                    <Switch
-                      checked={isProductionMode}
-                      onCheckedChange={(checked) =>
-                        setInvoiceSettings(prev => ({ ...prev, amego_mode: checked ? "production" : "test" }))
-                      }
-                    />
+                  <div className="flex min-w-0 flex-wrap items-start gap-3 p-3 rounded-lg border bg-muted/30">
+                    <Select disabled={saving || testingConnection || unknown} value={isProductionMode ? "production" : "test"} onValueChange={value => { setDirty(true); setInvoiceSettings(prev => ({ ...prev, amego_mode: value })); }}>
+                      <SelectTrigger aria-label="發票環境模式" className="h-auto min-h-11 min-w-0 w-full whitespace-normal [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue /></SelectTrigger>
+                      <SelectContent><SelectItem value="test">測試環境（不實際開立）</SelectItem><SelectItem value="production">正式環境（實際開立發票）</SelectItem></SelectContent>
+                    </Select>
                     <div>
                       <p className="text-sm font-medium">
                         {isProductionMode ? "正式環境（實際開立發票）" : "測試環境（不實際開立）"}
@@ -224,12 +248,12 @@ export default function AdminInvoiceSettings() {
                 </div>
 
                 {/* 連線測試 */}
-                <div className="flex items-center gap-3 pt-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-3 pt-2">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={handleTestConnection}
-                    disabled={testingConnection || !hasApiConfig}
+                    disabled={testingConnection || saving || unknown || !hasApiConfig || settingsQuery.isError || settingsQuery.isLoading}
                   >
                     {testingConnection ? (
                       <><Loader2 className="w-4 h-4 mr-2 animate-spin" />測試中...</>
@@ -251,8 +275,7 @@ export default function AdminInvoiceSettings() {
                 </div>
                 {!hasApiConfig && (
                   <p className="text-xs text-amber-600 flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3" /> 請先填寫公司統一編號和 App Key 後再測試連線
-                  </p>
+                    <AlertTriangle className="w-3 h-3" /><UiText id="copy.6a77b143743692aca9dd" fallback={"請先填寫公司統一編號和 App Key 後再測試連線"} /></p>
                 )}
               </CardContent>
             </Card>
@@ -261,13 +284,13 @@ export default function AdminInvoiceSettings() {
             <Card className="border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20">
               <CardContent className="p-4 text-sm text-blue-800 dark:text-blue-200 space-y-1">
                 <p className="font-semibold">光茂 API 認證說明</p>
-                <p>每次簽名 API 請求會以表單格式傳送：</p>
+                <p><UiText id="copy.a0dd43c36dfa505c2f81" fallback={"每次簽名 API 請求會以表單格式傳送："} /></p>
                 <ul className="list-disc list-inside space-y-0.5 text-xs mt-1">
-                  <li><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">application/x-www-form-urlencoded</code>：請求內容格式</li>
-                  <li><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">invoice</code>：公司統一編號（8 碼）</li>
-                  <li><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">data</code>、<code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">time</code>、<code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">sign</code>：系統會以 App Key 計算 <code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">md5(data + time + App Key)</code></li>
+                  <li><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded break-all">application/x-www-form-urlencoded</code>：請求內容格式</li>
+                  <li><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded break-all">invoice</code><UiText id="copy.7897bc75ea201275414d" fallback={"：公司統一編號（8 碼）"} /></li>
+                  <li><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded break-all">data</code>、<code className="bg-blue-100 dark:bg-blue-900 px-1 rounded break-all">time</code>、<code className="bg-blue-100 dark:bg-blue-900 px-1 rounded break-all">sign</code><UiText id="copy.73d32dfc58c8bd4b7eb4" fallback={"：系統會以 App Key 計算 "} /><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded break-all">md5(data + time + App Key)</code></li>
                 </ul>
-                <p className="text-xs mt-1">系統會自動同步官方時間以維持時間戳記誤差；API Base URL：<code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">https://invoice-api.amego.tw</code></p>
+                <p className="text-xs mt-1"><UiText id="copy.671994edc8611b8742c0" fallback={"系統會自動同步官方時間以維持時間戳記誤差；API Base URL："} /><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded break-all">https://invoice-api.amego.tw</code></p>
               </CardContent>
             </Card>
           </TabsContent>
@@ -277,7 +300,7 @@ export default function AdminInvoiceSettings() {
             <Card>
               <CardHeader>
                 <CardTitle>自動開立規則</CardTitle>
-                <CardDescription>設定哪些付款完成後自動開立電子發票。請確保 API 設定正確後再啟用。</CardDescription>
+                <CardDescription><UiText id="copy.5e5b3fdd34cf02962594" fallback={"設定哪些付款完成後自動開立電子發票。請確保 API 設定正確後再啟用。"} /></CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {AUTO_INVOICE_KEYS.map(({ key, label, description }) => (
@@ -286,9 +309,10 @@ export default function AdminInvoiceSettings() {
                       <p className="font-medium">{label}</p>
                       <p className="text-sm text-muted-foreground">{description}</p>
                     </div>
-                    <Switch
+                    <Switch disabled={saving || testingConnection || unknown}
                       checked={autoSettings[key] ?? false}
-                      onCheckedChange={(checked) => setAutoSettings(prev => ({ ...prev, [key]: checked }))}
+                      aria-label={label}
+                      onCheckedChange={(checked) => { setDirty(true); setAutoSettings(prev => ({ ...prev, [key]: checked })); }}
                     />
                   </div>
                 ))}
@@ -297,10 +321,10 @@ export default function AdminInvoiceSettings() {
             <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4 text-sm text-amber-800 dark:text-amber-200">
               <p className="font-semibold mb-1">注意事項</p>
               <ul className="list-disc list-inside space-y-1 text-xs">
-                <li>自動開立發票需先完成 API 設定並測試連線成功</li>
-                <li>測試環境下的發票不會實際開立，請切換至正式環境後再啟用</li>
-                <li>發票開立失敗時，系統將記錄錯誤，可至「發票管理」頁面手動重試</li>
-                <li>錢包付款集運單不重複開立（儲值時已開立），避免重複發票</li>
+                <li><UiText id="copy.dd329b8266a9fbc135d4" fallback={"自動開立發票需先完成 API 設定並測試連線成功"} /></li>
+                <li><UiText id="copy.f8d4180870cfe9d28afa" fallback={"測試環境下的發票不會實際開立，請切換至正式環境後再啟用"} /></li>
+                <li><UiText id="copy.645b9a94d83e43a9bdb4" fallback={"發票開立失敗時，系統將記錄錯誤，可至「發票管理」頁面手動重試"} /></li>
+                <li><UiText id="copy.04cc96fe2ae34667ebe1" fallback={"錢包付款集運單不重複開立（儲值時已開立），避免重複發票"} /></li>
               </ul>
             </div>
           </TabsContent>
@@ -310,13 +334,13 @@ export default function AdminInvoiceSettings() {
             <Card>
               <CardHeader>
                 <CardTitle>發票預設參數</CardTitle>
-                <CardDescription>設定自動開立發票時的預設值，可在開立時個別覆蓋</CardDescription>
+                <CardDescription><UiText id="copy.41c068c7a67f58dcbc9a" fallback={"設定自動開立發票時的預設值，可在開立時個別覆蓋"} /></CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-1.5">
                   <Label>預設載具類型</Label>
-                  <Select value={defaultCarrierType} onValueChange={setDefaultCarrierType}>
-                    <SelectTrigger>
+                  <Select disabled={saving || testingConnection || unknown} value={defaultCarrierType} onValueChange={value => { setDirty(true); setDefaultCarrierType(value); }}>
+                    <SelectTrigger className="h-auto min-h-11 min-w-0 w-full whitespace-normal [&_[data-slot=select-value]]:whitespace-normal">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -325,14 +349,12 @@ export default function AdminInvoiceSettings() {
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">
-                    會員載具：發票存入光茂會員帳號，可在電子發票平台查詢
-                  </p>
+                  <p className="text-xs text-muted-foreground"><UiText id="copy.a73f24a12a00c5d04840" fallback={"會員載具：發票存入光茂會員帳號，可在電子發票平台查詢"} /></p>
                 </div>
                 <div className="space-y-1.5">
                   <Label>預設稅率類型</Label>
-                  <Select value={defaultTaxType} onValueChange={setDefaultTaxType}>
-                    <SelectTrigger>
+                  <Select disabled={saving || testingConnection || unknown} value={defaultTaxType} onValueChange={value => { setDirty(true); setDefaultTaxType(value); }}>
+                    <SelectTrigger className="h-auto min-h-11 min-w-0 w-full whitespace-normal [&_[data-slot=select-value]]:whitespace-normal">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -341,23 +363,22 @@ export default function AdminInvoiceSettings() {
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">
-                    一般商品服務使用「應稅（含稅）」，稅額計算：TotalAmount - Round(TotalAmount / 1.05)
-                  </p>
+                  <p className="text-xs text-muted-foreground"><UiText id="copy.8ad75ff7794a98e3eed1" fallback={"一般商品服務使用「應稅（含稅）」，稅額計算：TotalAmount - Round(TotalAmount / 1.05)"} /></p>
                 </div>
               </CardContent>
             </Card>
           </TabsContent>
         </Tabs>
 
-        <div className="flex justify-end">
-          <Button size="lg" onClick={handleSave} disabled={saving}>
+        <AdminActionBar status={saveNotice || (dirty ? "尚有未儲存內容；本次儲存包含發票連線、自動開立與預設參數。" : "本次儲存包含所有發票設定。")}>
+          <Button size="lg" onClick={handleSave} disabled={saving || testingConnection || unknown || settingsQuery.isLoading || settingsQuery.isError}>
             {saving
               ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />儲存中...</>
               : <><Save className="w-4 h-4 mr-2" />儲存所有設定</>
             }
           </Button>
-        </div>
+          {unknown ? <Button type="button" variant="outline" onClick={() => void checkSaved()} disabled={settingsQuery.isFetching}>核對已儲存設定</Button> : null}
+        </AdminActionBar>
       </div>
     </AdminDashboardLayout>
   );

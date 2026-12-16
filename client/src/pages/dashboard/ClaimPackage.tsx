@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { useState } from "react";
@@ -139,9 +140,7 @@ function ClaimPackageContent() {
           <PackageSearch className="h-6 w-6 text-primary" />
           包裹認領
         </h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          輸入完整物流編號搜尋倉庫中的無主包裹，確認後提交商品資訊完成認領。
-        </p>
+        <p className="text-muted-foreground text-sm mt-1"><UiText id="copy.362f20e1393115db5f0d" fallback={"輸入完整物流編號搜尋倉庫中的無主包裹，確認後提交商品資訊完成認領。"} /></p>
       </div>
 
       {/* Info banner */}
@@ -150,10 +149,10 @@ function ClaimPackageContent() {
         <div>
           <p className="font-medium">認領流程說明</p>
           <ol className="mt-1 space-y-0.5 text-xs list-decimal list-inside">
-            <li>輸入完整物流編號搜尋無主包裹</li>
-            <li>確認是您的包裹後點擊「認領此包裹」</li>
-            <li>補充商品資訊（商品名稱、計費類型等）</li>
-            <li>等待管理員審核，通過後可建立集運單</li>
+            <li><UiText id="copy.1f41e2889420b07692e5" fallback={"輸入完整物流編號搜尋無主包裹"} /></li>
+            <li><UiText id="copy.9036acb1b0b8ac2c993f" fallback={"確認是您的包裹後點擊「認領此包裹」"} /></li>
+            <li><UiText id="copy.7b79801deea8eeef14bb" fallback={"補充商品資訊（商品名稱、計費類型等）"} /></li>
+            <li><UiText id="copy.88210ab45f4cbcbf9bf2" fallback={"等待管理員審核，通過後可建立集運單"} /></li>
           </ol>
         </div>
       </div>
@@ -166,7 +165,7 @@ function ClaimPackageContent() {
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold">1</span>
               搜尋包裹
             </CardTitle>
-            <CardDescription>請輸入完整的物流追蹤編號（如：SF1234567890）</CardDescription>
+            <CardDescription><UiText id="copy.e80c7fef24dd99ffd516" fallback={"請輸入完整的物流追蹤編號（如：SF1234567890）"} /></CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex gap-2">
@@ -232,7 +231,7 @@ function ClaimPackageContent() {
             {searchEnabled && !searching && searchResults.length === 0 && searchTracking && (
               <div className="mt-4 flex items-center gap-2 p-3 rounded-lg bg-muted text-muted-foreground text-sm">
                 <AlertCircle className="h-4 w-4 shrink-0" />
-                <p>找不到符合此物流編號的無主包裹。請確認編號是否正確，或聯絡客服協助。</p>
+                <p><UiText id="copy.46f619e99e59d7d80545" fallback={"找不到符合此物流編號的無主包裹。請確認編號是否正確，或聯絡客服協助。"} /></p>
               </div>
             )}
           </CardContent>
@@ -247,7 +246,7 @@ function ClaimPackageContent() {
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold">2</span>
               補充商品資訊
             </CardTitle>
-            <CardDescription>請填寫商品詳細資訊，以便管理員審核計費類型</CardDescription>
+            <CardDescription><UiText id="copy.8944dbd34d52ac0b2dc3" fallback={"請填寫商品詳細資訊，以便管理員審核計費類型"} /></CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmitInfo} className="space-y-4">
@@ -342,9 +341,7 @@ function ClaimPackageContent() {
               </div>
               <div>
                 <h3 className="text-lg font-semibold">認領申請已提交！</h3>
-                <p className="text-sm text-muted-foreground mt-1">
-                  管理員將審核您提交的商品資訊與計費類型，審核通過後您可在「我的包裹」頁面查看並建立集運單。
-                </p>
+                <p className="text-sm text-muted-foreground mt-1"><UiText id="copy.ea8ed9e3e3d8b502d657" fallback={"管理員將審核您提交的商品資訊與計費類型，審核通過後您可在「我的包裹」頁面查看並建立集運單。"} /></p>
               </div>
               <Button variant="outline" onClick={resetAll}>
                 認領另一個包裹

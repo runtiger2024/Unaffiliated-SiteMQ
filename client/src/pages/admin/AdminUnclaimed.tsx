@@ -1,592 +1,174 @@
-import { useWACurrent } from "./v402WA/core";
-import { ClaimActionPanel } from "./v402WA/ClaimActionPanel";
-import { ClaimHistoryPanel } from "./v402WA/ClaimHistoryPanel";
-import { useWARead, useWASession, safeOperationError } from "./v402WA/core";
+import { UiText } from "@/components/UiText";
+import { useWACurrent, useWARead, useWASession, safeOperationError, reliableTime } from "./v402WA/core";
 import { PaginationBar } from "@/components/StatusBadge";
 import { RecoverableSection } from "@/components/RecoverableSection";
-import { PackagePhotoGroups } from "@/components/PackagePhoto";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
+import { AdminActionBar, AdminRecordShell, AdminRuleHelp, AdminWorkSections } from "@/components/admin/AdminWorkspaces";
+import { UNCLAIMED_QUEUES, UnclaimedRecordWorkspace, claimStatusLabel, retainUnclaimedRecord, unclaimedQueueInput, type OpenUnclaimedRecord, type UnclaimedQueue, type UnclaimedRecord, type UnclaimedWork } from "@/components/admin/workspace-5-unclaimed";
 import { trpc } from "@/lib/trpc";
-import { ensureHttps, getSafeHttpUrl } from "@/lib/utils";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import {
-  PackageSearch, Loader2, Search, UserPlus, Package, AlertCircle, Plus, Trash2, Eye,
-  CheckCircle2, XCircle, ClipboardList, ExternalLink,
-} from "lucide-react";
-import { useMemo, useRef, useState, useEffect } from "react";
+import { PackageSearch, Loader2, Search, UserPlus, Package, Plus, Trash2, Eye, CheckCircle2 } from "lucide-react";
+import { useMemo, useState, useEffect, type FormEvent } from "react";
 import { toast } from "sonner";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose,
-} from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { ImageUpload } from "@/components/ImageUpload";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-// 物流編號遮碼：保留前 4 碼和後 3 碼，中間以 **** 取代
 function maskTrackingNumber(tracking: string | null | undefined): string {
   if (!tracking) return "-";
   const t = tracking.trim();
-  if (t.length <= 7) return t.slice(0, 2) + "****"; // 太短則部分遮碼
-  const prefix = t.slice(0, 4);
-  const suffix = t.slice(-3);
-  return `${prefix}****${suffix}`;
+  if (t.length <= 7) return t.slice(0, 2) + "****";
+  return `${t.slice(0, 4)}****${t.slice(-3)}`;
 }
-
 type BillingCategoryConfig = { name?: string; description?: string };
-
-function getSafeEvidenceUrls(images: unknown): string[] {
-  if (!Array.isArray(images)) return [];
-  return images
-    .filter((image): image is string => typeof image === "string")
-    .map((image) => getSafeHttpUrl(image))
-    .filter((image): image is string => image !== null);
-}
-
-function EvidencePhotoGroup({
-  title,
-  images,
-  altPrefix,
-  compact = false,
-}: {
-  title: string;
-  images: unknown;
-  altPrefix: string;
-  compact?: boolean;
-}) {
-  const safeImages = getSafeEvidenceUrls(images);
-  return <section className="space-y-2"><p>{title}（{safeImages.length} 張）</p><PackagePhotoGroups item={title.includes("客戶")?{productImages:safeImages}:{warehouseImages:safeImages}}/></section>;
-}
-
-function ProductUrlLink({ productUrl, label = "商品連結" }: { productUrl: unknown; label?: string }) {
-  const safeUrl = getSafeHttpUrl(typeof productUrl === "string" ? productUrl : null);
-  if (!safeUrl) return null;
-
-  return (
-    <a href={ensureHttps(safeUrl)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-primary hover:underline">
-      <ExternalLink className="h-3 w-3" />{label}
-    </a>
-  );
-}
+const emptyCreateDraft = { trackingNumber: "", productName: "", quantity: "1", note: "" };
+const emptyBox = { length: "", width: "", height: "", weight: "" };
 
 export default function AdminUnclaimed() {
   return <AdminDashboardLayout><AdminUnclaimedSession /></AdminDashboardLayout>;
 }
-
-function AdminUnclaimedSession() { const scope = useWASession(); return <AdminUnclaimedContent key={scope.epoch}/>; }
-
+function AdminUnclaimedSession() { const scope = useWASession(); return <AdminUnclaimedContent key={scope.epoch} />; }
 function AdminUnclaimedContent() {
   const waCurrent = useWACurrent();
   const utils = trpc.useUtils();
-  const [activeTab, setActiveTab] = useState<"unclaimed" | "pending_info" | "review" | "notification_failed" | "notification_unnotified">("unclaimed");
+  const [activeTab, setActiveTab] = useState<UnclaimedQueue>("unclaimed");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [warehouseId, setWarehouseId] = useState<string>("");
+  const [warehouseId, setWarehouseId] = useState("");
   const warehouseList = trpc.warehouse.selectableWarehouses.useQuery();
   const [showCreate, setShowCreate] = useState(false);
-  const [viewPkg, setViewPkg] = useState<any>(null);
+  const [createDraft, setCreateDraft] = useState(emptyCreateDraft);
   const [warehouseImages, setWarehouseImages] = useState<string[]>([]);
-  const [createBoxes, setCreateBoxes] = useState([{ length: "", width: "", height: "", weight: "" }]);
-
-  // Review dialog state
-  const [reviewPkg, setReviewPkg] = useState<any>(null);
-  const [reviewBillingCategory, setReviewBillingCategory] = useState("");
-  const [reviewNote, setReviewNote] = useState("");
-
-  const queue = useWARead(`claim-queue:${activeTab}:${search.trim()}:${warehouseId}:${page}`, () => utils.admin.packages.claimQueue.fetch({page,limit:30,stage:activeTab === "review" ? "pending_review" : activeTab, search:search.trim()||undefined, warehouseId:warehouseId?Number(warehouseId):undefined}));
+  const [createBoxes, setCreateBoxes] = useState([{ ...emptyBox }]);
+  const [openedRecords, setOpenedRecords] = useState<OpenUnclaimedRecord[]>([]);
+  const [savedMessage, setSavedMessage] = useState("");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const queue = useWARead(`claim-queue:${activeTab}:${search.trim()}:${warehouseId}:${page}`, () => utils.admin.packages.claimQueue.fetch(unclaimedQueueInput(activeTab, search, warehouseId, page)));
   const data = queue.value;
   const isLoading = queue.pending && !queue.hasConfirmedData;
-  const reviewData = queue.value?.data;
-  const reviewLoading = isLoading;
-  // 與費率管理共用正式設定，品類可隨 rates.categories 動態增減及排序。
-  const {
-    data: calculatorConfig,
-    isLoading: calculatorConfigLoading,
-    isError: calculatorConfigError,
-  } = trpc.calculator.config.useQuery();
+  const { data: calculatorConfig, isLoading: calculatorConfigLoading } = trpc.calculator.config.useQuery();
   const billingCategories = useMemo<Record<string, BillingCategoryConfig>>(() => {
     const categories = calculatorConfig?.rates?.categories;
-    if (!categories || typeof categories !== "object") return {};
-    return categories as Record<string, BillingCategoryConfig>;
+    return categories && typeof categories === "object" ? categories as Record<string, BillingCategoryConfig> : {};
   }, [calculatorConfig]);
-  const billingCategoryKeys = useMemo(() => {
-    const keys = Object.keys(billingCategories);
-    const categoryOrder = calculatorConfig?.rates?.categoryOrder;
-    if (!Array.isArray(categoryOrder)) return keys;
-    const orderedKeys = categoryOrder.filter(
-      (key): key is string => typeof key === "string" && key in billingCategories,
-    );
-    return [...orderedKeys, ...keys.filter((key) => !orderedKeys.includes(key))];
-  }, [billingCategories, calculatorConfig]);
-  const billingCategoryLabel = (categoryKey: string | null | undefined) => {
-    if (!categoryKey) return calculatorConfigLoading ? "載入中…" : "未設定";
-    return billingCategories[categoryKey]?.name || categoryKey;
-  };
-  const canApproveClaim =
-    !calculatorConfigLoading &&
-    !calculatorConfigError &&
-    billingCategoryKeys.length > 0 &&
-    Boolean(billingCategories[reviewBillingCategory]);
-
+  const billingCategoryLabel = (categoryKey: string | null | undefined) => !categoryKey ? calculatorConfigLoading ? "載入中…" : "未設定" : billingCategories[categoryKey]?.name || categoryKey;
+  const queueTotal = data?.total;
+  useEffect(() => { if (queueTotal !== undefined && page > Math.max(1, Math.ceil(queueTotal / 30))) setPage(Math.max(1, Math.ceil(queueTotal / 30))); }, [queueTotal, page]);
   const createPkg = trpc.admin.packages.create.useMutation({
     onSuccess: () => { if (!waCurrent()) return;
       toast.success("無人認領包裹已新增");
-      setShowCreate(false);
-      setWarehouseImages([]);
-      setCreateBoxes([{ length: "", width: "", height: "", weight: "" }]);
-      utils.admin.packages.list.invalidate();
+      setShowCreate(false); setCreateDraft(emptyCreateDraft); setWarehouseImages([]); setCreateBoxes([{ ...emptyBox }]);
+      setSavedMessage("無人認領包裹已新增。請在原清單找到案件後，分別核對歸戶會員與計費審核。");
+      utils.admin.packages.list.invalidate(); void queue.reload();
     },
-    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
+    onError: e => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
-
   const deletePkg = trpc.admin.packages.delete.useMutation({
     onSuccess: () => { if (!waCurrent()) return;
-      toast.success("包裹已刪除");
-      utils.admin.packages.list.invalidate();
+      toast.success("包裹已刪除"); utils.admin.packages.list.invalidate(); void queue.reload();
     },
-    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
+    onError: e => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
-
-  const [assignDialog, setAssignDialog] = useState<{ open: boolean; packageId: number | null }>({ open: false, packageId: null });
-  const [assignSearch, setAssignSearch] = useState("");
-  const [selectedUser, setSelectedUser] = useState<any>(null);
-
-  const { data: usersData, isLoading: searchingUsers } = trpc.admin.users.list.useQuery(
-    { page: 1, limit: 10, search: assignSearch },
-    { enabled: assignSearch.length >= 2 }
-  );
-  const userResults = ((usersData)?.data ?? []);
-
-  const items = ((data)?.data ?? []);
-  // listPendingReview 直接返回陣列（不是 { data, total } 物件）
-  const reviewItems = (reviewData ?? []);
-
-  const filtered = items;
-  const queueTotal = data?.total;
-  useEffect(()=>{if(queueTotal!==undefined && page>Math.max(1,Math.ceil(queueTotal/30)))setPage(Math.max(1,Math.ceil(queueTotal/30)));},[queueTotal,page]);
-  const filteredReview = reviewItems;
-  const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleCreate = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const trackingNumber = (fd.get("trackingNumber") as string)?.trim();
     const productName = (fd.get("productName") as string)?.trim();
     if (!trackingNumber) { toast.error("請填寫物流編號"); return; }
     createPkg.mutate({
-      userId: 0,
-      trackingNumber,
-      productName: productName || "未知商品",
-      quantity: parseInt(fd.get("quantity") as string) || 1,
-      note: (fd.get("note") as string) || undefined,
-      status: "UNCLAIMED",
+      userId: 0, trackingNumber, productName: productName || "未知商品", quantity: parseInt(fd.get("quantity") as string) || 1,
+      note: (fd.get("note") as string) || undefined, status: "UNCLAIMED",
       warehouseImages: warehouseImages.length > 0 ? warehouseImages : undefined,
-      boxes: createBoxes
-        .filter(b => b.length || b.width || b.height || b.weight)
-        .map(b => ({
-          length: b.length ? parseFloat(b.length) : undefined,
-          width: b.width ? parseFloat(b.width) : undefined,
-          height: b.height ? parseFloat(b.height) : undefined,
-          weight: b.weight ? parseFloat(b.weight) : undefined,
-        })),
+      boxes: createBoxes.filter(b => b.length || b.width || b.height || b.weight).map(b => ({
+        length: b.length ? parseFloat(b.length) : undefined, width: b.width ? parseFloat(b.width) : undefined,
+        height: b.height ? parseFloat(b.height) : undefined, weight: b.weight ? parseFloat(b.weight) : undefined,
+      })),
     });
   };
-
-  const openReview = (pkg: any) => {
-    setReviewPkg(pkg);
-    setReviewBillingCategory(pkg.billingCategory || "");
-    setReviewNote("");
+  const openRecord = (record: UnclaimedRecord, initial: UnclaimedWork = "data") => {
+    setOpenedRecords(records => retainUnclaimedRecord(records, record, initial));
+    setSelectedId(record.id);
   };
-
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <PackageSearch className="h-6 w-6 text-primary" /> 無人認領包裹管理
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            管理無人認領包裹，以及審核客戶認領後補充的商品資訊與計費類型
-          </p>
+  const canStartAction = queue.hasConfirmedData && !queue.failureKind && !queue.pending;
+  const createDirty = createDraft.trackingNumber !== "" || createDraft.productName !== "" || createDraft.quantity !== "1" || createDraft.note !== "" || warehouseImages.length > 0 || createBoxes.length !== 1 || createBoxes.some(box => Object.values(box).some(Boolean));
+  const list = <div className="space-y-4">
+    <div className="sticky top-20 z-10 rounded-lg border bg-background p-3 space-y-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="relative flex-1 min-w-0">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input aria-label="搜尋認領案件" placeholder="搜尋物流編號、商品名、會員編號或姓名..." value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} className="min-h-11 pl-9" />
         </div>
-        {activeTab === "unclaimed" && (
-          <Button onClick={() => setShowCreate(true)} className="gap-1">
-            <Plus className="h-4 w-4" /> 新增無人包裹
-          </Button>
-        )}
+        <label className="space-y-1 text-sm">原倉篩選
+          <select aria-label="認領原倉篩選" className="block min-h-11 w-full rounded-md border bg-background px-3" value={warehouseId} onChange={e => { setWarehouseId(e.target.value); setPage(1); }}>
+            <option value="">全部原倉</option>{warehouseList.data?.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+          </select>
+        </label>
       </div>
-
-      {/* Tabs */}
-      <div className="flex gap-1 border-b">
-        <button
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === "unclaimed" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-          onClick={() => {setActiveTab("unclaimed");setPage(1);}}
-        >
-          無人認領包裹
-          {items.length > 0 && (
-            <Badge variant="secondary" className="ml-2 text-xs">{items.length}</Badge>
-          )}
-        </button>
-        <button
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === "review" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-          onClick={() => {setActiveTab("review");setPage(1);}}
-        >
-          待審核認領
-          {reviewItems.length > 0 && (
-            <Badge variant="destructive" className="ml-2 text-xs">{reviewItems.length}</Badge>
-          )}
-        </button>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={()=>{setActiveTab("pending_info");setPage(1);}}>待補充（{data?.counts.pending_info ?? "待確認"}）</Button>
-        <Button variant="outline" onClick={()=>{setActiveTab("notification_failed");setPage(1);}}>LINE 待處理（{data?.notificationCounts.notification_failed ?? "待確認"}）</Button>
-        <Button variant="outline" onClick={()=>{setActiveTab("notification_unnotified");setPage(1);}}>通知結果待確認（{data?.notificationCounts.notification_unnotified ?? "待確認"}）</Button>
-        <label>原倉篩選<select aria-label="認領原倉篩選" value={warehouseId} onChange={e=>{setWarehouseId(e.target.value);setPage(1);}}><option value="">全部原倉</option>{warehouseList.data?.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
-      </div>
-      <RecoverableSection phase={queue.hasConfirmedData?'refresh':'initial'} hasConfirmedData={queue.hasConfirmedData} failureKind={queue.failureKind} pending={queue.pending} onRetryRead={queue.reload} resourceLabel="認領佇列"><span /></RecoverableSection>
-      <p>等待最久優先；未知等待時間如實留空，未設定處理時限。</p>
-      {queue.hasConfirmedData && !queue.failureKind && !['unclaimed','review'].includes(activeTab) && <div className="space-y-3">{items.map((pkg:any)=><article key={pkg.id} className="border rounded p-3"><p>{pkg.trackingNumber} · {pkg.productName}</p><p>會員編號：{pkg.memberNo||'未提供'} · 姓名：{pkg.userName||'未提供'} · 原倉：{pkg.warehouseName||'未提供'}</p><p>提出認領：{pkg.claimRequestedAt ? new Date(pkg.claimRequestedAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'未提供'} · 最近補件：{pkg.claimInfoSubmittedAt ? new Date(pkg.claimInfoSubmittedAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'未提供'}</p><p>{pkg.claimPublicRejectReason}</p><ClaimHistoryPanel packageId={pkg.id}/></article>)}</div>}
-      {/* Search */}
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder="搜尋物流編號、商品名、會員編號或姓名..."
-          value={search}
-          onChange={(e) => {setSearch(e.target.value);setPage(1);}}
-          className="pl-9"
-        />
-      </div>
-
-      {/* ── Tab: Unclaimed ── */}
-      {activeTab === "unclaimed" && (
-        <>
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-700 text-sm">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <p>以下包裹已到達倉庫但尚未被任何用戶認領。客戶可在「我的包裹」頁面透過完整物流單號搜尋認領，或由管理員手動指派。</p>
-          </div>
-          <div className="text-sm text-muted-foreground">共 {data?.total ?? "待確認"} 個無人認領包裹</div>
-          <Card>
-            <CardContent className="p-0">
-              {isLoading ? (
-                <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
-              ) : filtered.length > 0 ? (
-                <>
-                  <div className="hidden sm:block overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b bg-muted/30">
-                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">物流編號</th>
-                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">商品名稱</th>
-                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">建檔日期</th>
-                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">重量</th>
-                          <th className="text-right px-4 py-3 font-medium text-muted-foreground">操作</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filtered.map((pkg: any) => (
-                          <tr key={pkg.id} className="border-b last:border-0 hover:bg-muted/20">
-                            <td className="px-4 py-3 font-mono text-xs" title="物流編號已遮碼，須提供完整編號才能認領">{maskTrackingNumber(pkg.trackingNumber)}</td>
-                            <td className="px-4 py-3">{pkg.productName || "未知商品"}</td>
-                            <td className="px-4 py-3 text-muted-foreground text-xs">
-                              {pkg.createdAt ? new Date(pkg.createdAt).toLocaleDateString("zh-TW") : "-"}
-                            </td>
-                            <td className="px-4 py-3 text-muted-foreground">{pkg.weight ? `${pkg.weight} kg` : "-"}</td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="flex items-center justify-end gap-1">
-                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewPkg(pkg)}>
-                                  <Eye className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className="gap-1 text-xs"
-                                  disabled={!!queue.failureKind || queue.pending}
-                                  aria-label={`指派包裹 ${pkg.trackingNumber}`}
-                                  onClick={() => { setAssignDialog({ open: true, packageId: pkg.id }); setSelectedUser(null); setAssignSearch(""); }}
-                                >
-                                  <UserPlus className="h-3 w-3" /> 指派
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-destructive"
-                                  onClick={() => { if (confirm("確定要刪除此無人包裹？")) deletePkg.mutate({ id: pkg.id }); }}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <div className="sm:hidden space-y-3 p-4">
-                    {filtered.map((pkg: any) => (
-                      <div key={pkg.id} className="border rounded-lg p-3 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono text-xs">{maskTrackingNumber(pkg.trackingNumber)}</span>
-                          <div className="flex gap-1">
-                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setViewPkg(pkg)}>
-                              <Eye className="h-3 w-3" />
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="gap-1 text-xs h-7"
-                              disabled={!!queue.failureKind || queue.pending}
-                              aria-label={`指派包裹 ${pkg.trackingNumber}`}
-                                  onClick={() => { setAssignDialog({ open: true, packageId: pkg.id }); setSelectedUser(null); setAssignSearch(""); }}
-                            >
-                              <UserPlus className="h-3 w-3" /> 指派
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 text-destructive"
-                              onClick={() => { if (confirm("確定要刪除？")) deletePkg.mutate({ id: pkg.id }); }}
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        </div>
-                        <p className="text-sm font-medium">{pkg.productName || "未知商品"}</p>
-                        <div className="flex justify-between text-xs text-muted-foreground">
-                          <span>{pkg.createdAt ? new Date(pkg.createdAt).toLocaleDateString("zh-TW") : "-"}</span>
-                          <span>{pkg.weight ? `${pkg.weight} kg` : "-"}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <div className="text-center py-12">
-                  <Package className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
-                  <p className="text-sm text-muted-foreground">
-                    {search ? "沒有符合搜尋條件的包裹" : "目前沒有無人認領的包裹"}
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </>
-      )}
-
-      {/* ── Tab: Claim Review ── */}
-      {activeTab === "review" && (
-        <>
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-blue-50 text-blue-700 text-sm">
-            <ClipboardList className="h-4 w-4 shrink-0 mt-0.5" />
-            <div>
-              <p>此列表包含兩種狀態的認領包裹：</p>
-              <p className="mt-1">《等待客戶補充》 — 客戶已認領但尚未填寫商品資訊，請聯絡客戶盡快補充。</p>
-              <p className="mt-0.5">《待審核計費》 — 客戶已補充商品資訊，請審核計費類型後核准入庫或拒絕。</p>
-            </div>
-          </div>
-          <div className="text-sm text-muted-foreground">共 {data?.total ?? "待確認"} 筆待審核</div>
-          <Card>
-            <CardContent className="p-0">
-              {reviewLoading ? (
-                <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
-              ) : filteredReview.length > 0 ? (
-                <div className="divide-y">
-                  {filteredReview.map((pkg: any) => (
-                    <div key={pkg.id} className="p-4 hover:bg-muted/20 transition-colors">
-                      <div className="flex flex-col sm:flex-row sm:items-start gap-3">
-                        <div className="flex-1 min-w-0 space-y-2">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-medium">{pkg.productName || "未命名商品"}</span>
-                            <span className="font-mono text-xs text-muted-foreground">{pkg.trackingNumber}</span>
-                            {pkg.status === "PENDING_INFO" ? (
-                              <Badge variant="outline" className="text-xs border-orange-300 text-orange-700 bg-orange-50">等待客戶補充</Badge>
-                            ) : (
-                              <Badge variant="outline" className="text-xs border-yellow-300 text-yellow-700 bg-yellow-50">待審核計費</Badge>
-                            )}
-                          </div>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 text-sm">
-                            <div><span className="text-muted-foreground">數量：</span>{pkg.quantity}</div>
-                            {pkg.weight && <div><span className="text-muted-foreground">重量：</span>{pkg.weight} kg</div>}
-                            {pkg.modelNumber && <div><span className="text-muted-foreground">型號：</span>{pkg.modelNumber}</div>}
-                            {pkg.spec && <div><span className="text-muted-foreground">規格：</span>{pkg.spec}</div>}
-                          </div>
-                          <p>會員編號：{pkg.memberNo || "未提供"} · 姓名：{pkg.userName || "未提供"} · 原倉：{pkg.warehouseName || "未提供"}</p>
-                          <div className="flex items-center gap-3 text-sm flex-wrap">
-                            <div>
-                              <span className="text-muted-foreground">客戶建議計費類型：</span>
-                              <span className="font-medium text-primary">{billingCategoryLabel(pkg.billingCategory)}</span>
-                            </div>
-                            <ProductUrlLink productUrl={pkg.productUrl} />
-                          </div>
-                          {pkg.note && (
-                            <p className="text-xs text-muted-foreground bg-muted/50 rounded px-2 py-1">備註：{pkg.note}</p>
-                          )}
-                          <div className="grid gap-3 sm:grid-cols-2 pt-1">
-                            <EvidencePhotoGroup title="客戶商品照片" images={pkg.productImages} altPrefix="客戶商品照片" compact />
-                            <EvidencePhotoGroup title="倉庫入庫照片" images={pkg.warehouseImages} altPrefix="倉庫入庫照片" compact />
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            認領提出：{pkg.claimRequestedAt ? new Date(pkg.claimRequestedAt).toLocaleString("zh-TW", {timeZone:"Asia/Taipei"}) : "未提供"}
-                          </p>
-                        </div>
-                        <div className="flex gap-2 shrink-0">
-                          {pkg.status === "PENDING_REVIEW" ? (
-                            <Button size="sm" className="gap-1 bg-green-600 hover:bg-green-700 text-white" disabled={!!queue.failureKind || queue.pending} onClick={() => openReview(pkg)}>
-                              <CheckCircle2 className="h-3.5 w-3.5" />審核
-                            </Button>
-                          ) : (
-                            <Button size="sm" variant="outline" disabled title="客戶尚未補充商品資訊，暫不可審核">
-                              等待補充
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-12">
-                  <ClipboardList className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
-                  <p className="text-sm text-muted-foreground">
-                    {search ? "沒有符合搜尋條件的待審核包裹" : "目前沒有待審核的認領包裹"}
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </>
-      )}
-
-      <PaginationBar page={page} total={data?.total ?? 0} limit={30} onPageChange={p=>{if(!queue.pending)setPage(p);}}/>
-      {/* ── Review Dialog ── */}
-      <Dialog open={!!reviewPkg} onOpenChange={o=>!o&&setReviewPkg(null)}><DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>審核認領包裹</DialogTitle></DialogHeader>{reviewPkg&&<><ClaimActionPanel key={reviewPkg.id} packageId={reviewPkg.id} mode="review" onCompleted={()=>void queue.reload()}/><ClaimHistoryPanel packageId={reviewPkg.id}/></>}</DialogContent></Dialog>
-
-      {/* Create Unclaimed Package Dialog */}
-      <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); if (!o) setWarehouseImages([]); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>新增無人認領包裹</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleCreate} className="space-y-4">
-            <div>
-              <Label>物流編號 <span className="text-destructive">*</span></Label>
-              <Input name="trackingNumber" required placeholder="輸入物流編號" />
-            </div>
-            <div>
-              <Label>商品名稱</Label>
-              <Input name="productName" placeholder="例：辦公桌、沙發（選填）" />
-            </div>
-            <div>
-              <Label>數量</Label>
-              <Input name="quantity" type="number" defaultValue="1" min="1" />
-            </div>
-            <div>
-              <Label>入庫照片（選填）</Label>
-              <ImageUpload value={warehouseImages} onChange={setWarehouseImages} maxFiles={5} />
-            </div>
-            <div>
-              <Label>備註</Label>
-              <Textarea name="note" placeholder="包裹外觀描述、特殊標記等" />
-            </div>
-            <div className="rounded-md border border-dashed border-border p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-muted-foreground">分箱規格（選填）</p>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs text-primary"
-                  onClick={() => setCreateBoxes(b => [...b, { length: "", width: "", height: "", weight: "" }])}
-                >
-                  + 新增第 {createBoxes.length + 1} 箱
-                </Button>
-              </div>
-              {createBoxes.map((box, idx) => (
-                <div key={idx} className="space-y-1">
-                  {createBoxes.length > 1 && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-muted-foreground">第 {idx + 1} 箱</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 text-xs text-destructive px-2"
-                        onClick={() => setCreateBoxes(b => b.filter((_, i) => i !== idx))}
-                      >刪除</Button>
-                    </div>
-                  )}
-                  <div className="grid grid-cols-4 gap-2">
-                    <div>
-                      <Label className="text-xs">長 (cm)</Label>
-                      <Input type="number" min="0" step="0.1" placeholder="cm" value={box.length}
-                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, length: e.target.value } : bx))} />
-                    </div>
-                    <div>
-                      <Label className="text-xs">寬 (cm)</Label>
-                      <Input type="number" min="0" step="0.1" placeholder="cm" value={box.width}
-                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, width: e.target.value } : bx))} />
-                    </div>
-                    <div>
-                      <Label className="text-xs">高 (cm)</Label>
-                      <Input type="number" min="0" step="0.1" placeholder="cm" value={box.height}
-                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, height: e.target.value } : bx))} />
-                    </div>
-                    <div>
-                      <Label className="text-xs">重量 (kg)</Label>
-                      <Input type="number" min="0" step="0.01" placeholder="kg" value={box.weight}
-                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, weight: e.target.value } : bx))} />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-              <Button type="submit" disabled={createPkg.isPending} className="gap-1">
-                {createPkg.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                新增
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* View Detail Dialog */}
-      <Dialog open={!!viewPkg} onOpenChange={(o) => !o && setViewPkg(null)}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader><DialogTitle>包裹詳情</DialogTitle></DialogHeader>
-          {viewPkg && (
-            <div className="space-y-3 text-sm">
-              <div className="grid grid-cols-2 gap-2">
-                <div><span className="text-muted-foreground">物流編號：</span><span className="font-mono">{viewPkg.trackingNumber}</span></div>
-                <div><span className="text-muted-foreground">商品名稱：</span>{viewPkg.productName || "未知"}</div>
-                <div><span className="text-muted-foreground">數量：</span>{viewPkg.quantity}</div>
-                {viewPkg.weight && <div><span className="text-muted-foreground">重量：</span>{viewPkg.weight} kg</div>}
-              </div>
-              {viewPkg.warehouseImages?.length > 0 && (
-                <div>
-                  <p className="text-muted-foreground mb-1">入庫照片</p>
-                  <div className="flex gap-2 flex-wrap">
-                    {viewPkg.warehouseImages.map((img: string, i: number) => (
-                      <a key={i} href={img} target="_blank" rel="noopener noreferrer">
-                        <img src={img} alt={`入庫照片 ${i + 1}`} className="w-20 h-20 object-cover rounded border" />
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {viewPkg.note && <p><span className="text-muted-foreground">備註：</span>{viewPkg.note}</p>}
-              <p className="text-xs text-muted-foreground">
-                建檔時間：{viewPkg.createdAt ? new Date(viewPkg.createdAt).toLocaleString("zh-TW") : "-"}
-              </p>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Assign Dialog */}
-      <Dialog open={assignDialog.open} onOpenChange={open=>setAssignDialog({...assignDialog,open})}><DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>指派包裹給會員</DialogTitle></DialogHeader>{assignDialog.open&&assignDialog.packageId&&<ClaimActionPanel key={assignDialog.packageId} packageId={assignDialog.packageId} mode="assign" onCompleted={()=>void queue.reload()}/>}</DialogContent></Dialog>
+      <p className="text-sm text-muted-foreground">共 {queueTotal ?? "待確認"} 筆 · 每頁 30 筆</p>
     </div>
-  );
+    <RecoverableSection phase={queue.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={queue.hasConfirmedData} failureKind={queue.failureKind} pending={queue.pending} onRetryRead={queue.reload} resourceLabel="認領佇列"><span /></RecoverableSection>
+    {isLoading ? <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div> : queue.hasConfirmedData && !['unauthenticated', 'forbidden', 'not_found'].includes(queue.failureKind ?? '') ? <div className="space-y-3">
+      {data?.data.map((pkg: any) => <article key={pkg.id} className="min-w-0 rounded-lg border p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-2"><p className="break-all font-mono">{activeTab === 'unclaimed' ? maskTrackingNumber(pkg.trackingNumber) : pkg.trackingNumber}</p><Badge variant="outline">{claimStatusLabel(pkg.status)}</Badge></div>
+        <p className="font-medium break-words">{pkg.productName || "未知商品"}</p>
+        <p className="text-sm break-words">會員編號：{pkg.memberNo || "未提供"} · 姓名：{pkg.userName || "未提供"} · 原倉：{pkg.warehouseName || "未提供"}</p>
+        <p className="text-sm text-muted-foreground">建檔：{reliableTime(pkg.createdAt)} · 提出認領：{reliableTime(pkg.claimRequestedAt)}</p>
+        {pkg.claimPublicRejectReason && <p className="text-sm">補件原因：{pkg.claimPublicRejectReason}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => openRecord(pkg as UnclaimedRecord, activeTab === 'notification_failed' || activeTab === 'notification_unnotified' ? 'result' : 'data')}><Eye className="mr-1 h-4 w-4" />查看案件</Button>
+          {activeTab === "unclaimed" && <>
+            <Button type="button" className="min-h-11" disabled={!canStartAction} onClick={() => openRecord(pkg as UnclaimedRecord, 'member')}><UserPlus className="mr-1 h-4 w-4" />指派會員</Button>
+            <Button type="button" variant="outline" className="min-h-11 text-destructive" disabled={deletePkg.isPending} onClick={() => { if (confirm("確定要刪除此無人包裹？")) deletePkg.mutate({ id: pkg.id }); }}><Trash2 className="mr-1 h-4 w-4" />刪除包裹</Button>
+          </>}
+          {activeTab === "review" && (pkg.status === "PENDING_REVIEW" ? <Button type="button" className="min-h-11" disabled={!canStartAction} onClick={() => openRecord(pkg as UnclaimedRecord, 'billing')}><CheckCircle2 className="mr-1 h-4 w-4" />計費審核</Button> : <Button type="button" variant="outline" disabled title="客戶尚未補充商品資訊，暫不可審核">等待補充</Button>)}
+        </div>
+      </article>)}
+      {data?.data.length === 0 && <div className="py-10 text-center text-muted-foreground"><Package className="mx-auto mb-3 h-10 w-10" /><p>{search ? "沒有符合搜尋條件的案件" : "此清單目前沒有案件"}</p></div>}
+    </div> : null}
+    <AdminActionBar><PaginationBar page={page} total={data?.total ?? 0} limit={30} onPageChange={p => { if (!queue.pending) setPage(p); }} /></AdminActionBar>
+  </div>;
+  return <div className="min-w-0 space-y-5">
+    <div hidden={selectedId !== null || showCreate} inert={selectedId !== null || showCreate ? true : undefined} className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div><h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><PackageSearch className="h-6 w-6 text-primary" />無人認領包裹管理</h1><p className="text-muted-foreground text-sm mt-1"><UiText id="copy.728267f442a2ac9f808d" fallback={"管理無人認領包裹，以及審核客戶認領後補充的商品資訊與計費類型"} /></p></div>
+        {activeTab === "unclaimed" && <Button type="button" className="min-h-11 gap-1" onClick={() => setShowCreate(true)}><Plus className="h-4 w-4" />新增無人包裹{createDirty ? "（草稿）" : ""}</Button>}
+      </div>
+      {savedMessage && <p role="status" className="rounded-lg border p-3 text-sm">{savedMessage}</p>}
+      <AdminWorkSections active={activeTab} onSelect={id => { setActiveTab(id as UnclaimedQueue); setPage(1); }} label="選擇認領案件清單" sections={UNCLAIMED_QUEUES.map(entry => ({ ...entry, label: `${entry.label}（${entry.id === 'unclaimed' ? data?.counts.unclaimed ?? '待確認' : entry.id === 'review' ? data?.counts.pending_review ?? '待確認' : entry.id === 'pending_info' ? data?.counts.pending_info ?? '待確認' : data?.notificationCounts[entry.id] ?? '待確認'}）`, content: entry.id === activeTab ? list : null }))} />
+      <AdminRuleHelp title="案件清單說明">
+        <p><UiText id="copy.b467ea8bea3072e07594" fallback={"等待最久優先；未知等待時間如實留空，未設定處理時限。"} /></p>
+        <p><UiText id="copy.a4bbfcc3c18adfb0786b" fallback={"以下包裹已到達倉庫但尚未被任何用戶認領。客戶可在「我的包裹」頁面透過完整物流單號搜尋認領，或由管理員手動指派。"} /></p>
+        <p><UiText id="copy.b9cdef42369bd8dab978" fallback={"此列表包含兩種狀態的認領包裹："} /></p>
+        <p><UiText id="copy.6dc1be6fe3e58f0dcd16" fallback={"《等待客戶補充》 — 客戶已認領但尚未填寫商品資訊，請聯絡客戶盡快補充。"} /></p>
+        <p><UiText id="copy.5d00b2c2e93cec8e54f8" fallback={"《待審核計費》 — 客戶已補充商品資訊，請審核計費類型後核准入庫或拒絕。"} /></p>
+        <p>五種清單分別查詢。通知待處理與通知結果待確認不代表無人認領；請開啟原案核對，不重發 LINE。</p>
+      </AdminRuleHelp>
+    </div>
+    {openedRecords.map(({ record, initial, selection }) => <div key={record.id} hidden={selectedId !== record.id} inert={selectedId !== record.id ? true : undefined}>
+      <UnclaimedRecordWorkspace record={record} initial={initial} selection={selection} onBack={() => setSelectedId(null)} onCompleted={() => void queue.reload()} canStartAction={canStartAction} billingLabel={billingCategoryLabel} />
+    </div>)}
+    <div hidden={!showCreate} inert={!showCreate ? true : undefined}>
+      <AdminRecordShell title="新增無人認領包裹" summary="登記物流編號、入庫照片與分箱；保存後仍須由原認領流程分別確認會員與計費。" dirty={createDirty} blocked={createPkg.isPending} onBack={() => setShowCreate(false)}>
+        <form id="create-unclaimed-package" onSubmit={handleCreate} className="space-y-4">
+          <div><Label htmlFor="unclaimed-tracking">物流編號 <span className="text-destructive">*</span></Label><Input id="unclaimed-tracking" name="trackingNumber" required placeholder="輸入物流編號" value={createDraft.trackingNumber} onChange={e => setCreateDraft(d => ({ ...d, trackingNumber: e.target.value }))} /></div>
+          <div><Label htmlFor="unclaimed-product">商品名稱</Label><Input id="unclaimed-product" name="productName" placeholder="例：辦公桌、沙發（選填）" value={createDraft.productName} onChange={e => setCreateDraft(d => ({ ...d, productName: e.target.value }))} /></div>
+          <div><Label htmlFor="unclaimed-quantity">數量</Label><Input id="unclaimed-quantity" name="quantity" type="number" min="1" value={createDraft.quantity} onChange={e => setCreateDraft(d => ({ ...d, quantity: e.target.value }))} /></div>
+          <div><Label>入庫照片（選填）</Label><ImageUpload value={warehouseImages} onChange={setWarehouseImages} maxFiles={5} /></div>
+          <div><Label htmlFor="unclaimed-note">備註</Label><Textarea id="unclaimed-note" name="note" placeholder="包裹外觀描述、特殊標記等" value={createDraft.note} onChange={e => setCreateDraft(d => ({ ...d, note: e.target.value }))} /></div>
+          <div className="rounded-md border border-dashed p-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">分箱規格（選填）</p><Button type="button" variant="outline" className="min-h-11" onClick={() => setCreateBoxes(boxes => [...boxes, { ...emptyBox }])}>新增第 {createBoxes.length + 1} 箱</Button></div>
+            {createBoxes.map((box, idx) => <div key={idx} className="space-y-2">
+              <div className="flex justify-between items-center"><span>第 {idx + 1} 箱</span>{createBoxes.length > 1 && <Button type="button" variant="outline" className="min-h-11 text-destructive" onClick={() => setCreateBoxes(boxes => boxes.filter((_, i) => i !== idx))}>刪除第 {idx + 1} 箱</Button>}</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(['length', 'width', 'height', 'weight'] as const).map(key => <div key={key}><Label htmlFor={`unclaimed-box-${idx}-${key}`}>{key === 'length' ? '長 (cm)' : key === 'width' ? '寬 (cm)' : key === 'height' ? '高 (cm)' : '重量 (kg)'}</Label><Input id={`unclaimed-box-${idx}-${key}`} type="number" min="0" step={key === 'weight' ? '0.01' : '0.1'} value={box[key]} onChange={e => setCreateBoxes(boxes => boxes.map((value, i) => i === idx ? { ...value, [key]: e.target.value } : value))} /></div>)}
+              </div>
+            </div>)}
+          </div>
+        </form>
+        <AdminActionBar status={createPkg.isPending ? "新增中，請稍候。" : createDirty ? "尚有未儲存內容。" : undefined}><Button type="submit" form="create-unclaimed-package" disabled={createPkg.isPending} className="min-h-11 gap-1">{createPkg.isPending && <Loader2 className="h-4 w-4 animate-spin" />}新增無人認領包裹</Button></AdminActionBar>
+      </AdminRecordShell>
+    </div>
+  </div>;
 }

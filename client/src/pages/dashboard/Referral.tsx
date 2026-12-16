@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { referralQualificationNotice, starBossQualification } from "@/lib/starBossPresentation";
 import { useWHRead, useWHSession } from "@/lib/v402WH/useWHRead";
 import { readNewClientFeatures } from "@shared/newClientFeatures";
@@ -77,25 +78,25 @@ export default function Referral() {
   function reload() { void codeQuery.refetch(); void invitation.reload(); void rewardsQuery.refetch(); void referrerQuery.refetch(); void referredQuery.refetch(); void configQuery.refetch(); }
 
   return <UserDashboardLayout><div className="feature-page starboss-workspace space-y-6">
-    <FeatureHero artwork={null} title="邀請好友・賺積分" description="分享便利的集運服務，好友核款且集運完成後依規則回饋整數積分。">
+    <FeatureHero artwork={null} title="邀請好友・賺積分" description={<UiText id="copy.9bb038e03c073eac8f2a" fallback={"分享便利的集運服務，好友核款且集運完成後依規則回饋整數積分。"} />}>
       <p role="status" className="font-semibold">{starBossQualification(status).label}</p>
     </FeatureHero>
     <div className="feature-two-column invitation-overview">
       <Card><CardContent>
         <div className="invitation-card-top"><div><h2 className="font-bold">我的會員編號</h2><p className="text-muted-foreground">即推薦碼</p></div><FeatureDecoration name="inviteBanner" /></div>
-        <p className="text-muted-foreground">好友點連結註冊時會帶入您的會員編號；也能手動輸入會員編號綁定。</p>
+        <p className="text-muted-foreground"><UiText id="copy.2987ebbe1607f98781cd" fallback={"好友點連結註冊時會帶入您的會員編號；也能手動輸入會員編號綁定。"} /></p>
         <p className="invitation-code font-mono" aria-live="polite">{isLoading ? "讀取中…" : codeQuery.isError || !referralCode ? "會員編號待確認" : referralCode}</p>
         <div className="invitation-actions">
           <Button onClick={handleCopyCode} disabled={invitation.copying || !referralCode || isLoading || codeQuery.isError || !scope.accountId}><Copy aria-hidden="true" />複製會員編號</Button>
           <Button variant="outline" onClick={invitation.copyInvitation} disabled={invitation.copying || !invitationLink || !scope.accountId}><Share2 aria-hidden="true" />分享邀請連結</Button>
         </div>
-        {!invitationLink && <p role="status" className="mt-3 text-muted-foreground">邀請連結待確認，確認前暫時無法分享。</p>}
+        {!invitationLink && <p role="status" className="mt-3 text-muted-foreground"><UiText id="copy.9d9248ad9135d4c4d8ac" fallback={"邀請連結待確認，確認前暫時無法分享。"} /></p>}
       </CardContent></Card>
       <div className="space-y-4 invitation-summary"><MemberSummary invitation />
         <Card><CardHeader><CardTitle>積分折運費與提現</CardTitle></CardHeader><CardContent className="space-y-3">
           <p>{referralQualificationNotice(status)}</p>
           <div className="feature-actions">{flags.agentSubscriptionEnabled && <Link className="rounded-xl border border-[#9AB8D2] px-4 py-3 font-bold" href="/dashboard/agent-subscription">{qualifies ? "年費與續訂" : "申請星星老闆資格"}</Link>}{flags.agentLeaderboardEnabled && <Link className="underline" href="/dashboard/agent-rewards">排行榜與積分紀錄</Link>}{flags.agentWithdrawalEnabled && <Link className="underline" href="/dashboard/private-verification">提現本人資料</Link>}</div>
-          {!flags.agentSubscriptionEnabled && <p className="text-muted-foreground">星星老闆資格申請目前尚未開放，已累積的積分與紀錄仍保留。</p>}
+          {!flags.agentSubscriptionEnabled && <p className="text-muted-foreground"><UiText id="copy.7235811201b5d80c9bf2" fallback={"星星老闆資格申請目前尚未開放，已累積的積分與紀錄仍保留。"} /></p>}
         </CardContent></Card>
       </div>
     </div>
@@ -105,23 +106,23 @@ export default function Referral() {
       ["獎勵紀錄", rewards?.length ?? (rewardsQuery.isLoading ? "讀取中…" : "待確認"), "以逐筆入帳狀態為準"],
     ].map(([label, value, note]) => <Card key={String(label)}><CardContent><div><p className="invitation-stat-number">{value}</p><p className="font-medium">{label}</p></div><p className="text-muted-foreground">{note}</p></CardContent></Card>)}</div>
     <Card><CardHeader><CardTitle>介紹人</CardTitle></CardHeader><CardContent className="space-y-3">
-      <p className="text-muted-foreground">每位會員只能綁定一次。註冊綁定不會立即贈點，後續使用集運服務後依規則回饋。</p>
-      {myReferrer ? <div className="flex flex-wrap items-center gap-3"><UserCheck aria-hidden="true" /><p className="font-bold">{myReferrer.name || "好友"}{myReferrer.memberNo && <span className="ml-2 font-mono">({myReferrer.memberNo})</span>}</p><Badge variant="secondary">已綁定</Badge><p>已綁定，不再提供綁定表單。</p></div> : referrerQuery.isLoading ? <ReadNotice>正在讀取介紹人…</ReadNotice> : myReferrer === undefined ? <ReadNotice>介紹人資料待確認，暫時不能綁定。</ReadNotice> : <>
+      <p className="text-muted-foreground"><UiText id="copy.2d9bb3faa530701cb9c2" fallback={"每位會員只能綁定一次。註冊綁定不會立即贈點，後續使用集運服務後依規則回饋。"} /></p>
+      {myReferrer ? <div className="flex flex-wrap items-center gap-3"><UserCheck aria-hidden="true" /><p className="font-bold">{myReferrer.name || "好友"}{myReferrer.memberNo && <span className="ml-2 font-mono">({myReferrer.memberNo})</span>}</p><Badge variant="secondary">已綁定</Badge><p><UiText id="copy.5456ce1b28bf53aae392" fallback={"已綁定，不再提供綁定表單。"} /></p></div> : referrerQuery.isLoading ? <ReadNotice>正在讀取介紹人…</ReadNotice> : myReferrer === undefined ? <ReadNotice><UiText id="copy.94b9c16114273c209e5b" fallback={"介紹人資料待確認，暫時不能綁定。"} /></ReadNotice> : <>
         {canBind ? <><label htmlFor="referral-member-code" className="block font-medium">輸入好友的會員編號</label><div className="invitation-bind-controls"><Input id="referral-member-code" placeholder="輸入會員編號" value={inputCode} onChange={e => setInputCode(e.target.value.toUpperCase())} className="font-mono" /><Button onClick={bind} disabled={!inputCode.trim() || !canBind}>確認使用</Button></div></> : <ReadNotice>{useCodeMutation.isPending ? "綁定處理中，請勿重複送出。" : bindingUnknown ? "綁定結果待確認，只重新讀取介紹人，不要重綁。" : bindingConfirmed ? "綁定已確認，正在核對介紹人資料；不再提供綁定表單。" : "邀請回饋尚未開放，可先分享會員編號與連結、查看歷史紀錄。"}</ReadNotice>}
       </>}
     </CardContent></Card>
     <Card className="invitation-rules"><CardHeader><CardTitle>邀請與回饋規則</CardTitle></CardHeader><CardContent className="space-y-4">
       <p>{referralQualificationNotice(status)}</p><p>1 點折 1 元，運費折抵上限 20%；待入帳、凍結與歷史累計都不是可用餘額。普通與歷史點永久只折運費，不追溯升級；到期保點，已受理案件仍保留辦理。</p>
-      {referralConfig?.ordinaryRewardEnabled === false && <ReadNotice>一般邀請回饋尚未開放，可先分享會員編號與連結。</ReadNotice>}
+      {referralConfig?.ordinaryRewardEnabled === false && <ReadNotice><UiText id="copy.87a4a2bf8c74bdea9ac2" fallback={"一般邀請回饋尚未開放，可先分享會員編號與連結。"} /></ReadNotice>}
       <ol className="grid grid-cols-1 md:grid-cols-3 gap-4">{[
         ["分享會員編號", "將您的會員編號或邀請連結分享給好友"],
         ["好友註冊使用", "點邀請連結註冊，或在邀請中心輸入您的會員編號；註冊與綁定不立即贈點"],
         ["核款且集運完成", "好友完成核款及集運服務後依規則回饋，積分可折運費；提現另需星星老闆資格"],
       ].map(([title, text], index) => <li key={title} className="space-y-2"><p className="font-bold text-[#205080]">{index + 1}・{title}</p><p>{text}</p></li>)}</ol>
-      {referralConfig?.enableReferral === true && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-[#E6D7B3]"><div><p className="invitation-stat-number">{invitationPointsLabel(referralConfig.pointsPerShipment)}</p><p>每單回饋積分設定</p></div><div><p className="invitation-stat-number">{referralConfig.monthlyCapEnabled === false ? "未設上限" : invitationPointsLabel(referralConfig.maxMonthlyReferralPoints)}</p><p>每月推薦回饋積分上限</p></div><p className="sm:col-span-2 text-muted-foreground">註冊不立即贈點，完成服務後以入帳紀錄為準；設定值不代表功能已啟用。</p></div>}
+      {referralConfig?.enableReferral === true && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-[#E6D7B3]"><div><p className="invitation-stat-number">{invitationPointsLabel(referralConfig.pointsPerShipment)}</p><p>每單回饋積分設定</p></div><div><p className="invitation-stat-number">{referralConfig.monthlyCapEnabled === false ? "未設上限" : invitationPointsLabel(referralConfig.maxMonthlyReferralPoints)}</p><p>每月推薦回饋積分上限</p></div><p className="sm:col-span-2 text-muted-foreground"><UiText id="copy.9ffaec499c95f3ae7ba9" fallback={"註冊不立即贈點，完成服務後以入帳紀錄為準；設定值不代表功能已啟用。"} /></p></div>}
     </CardContent></Card>
     <Card><CardHeader><CardTitle>推薦回饋紀錄</CardTitle></CardHeader><CardContent>
-      {rewardsQuery.isLoading ? <ReadNotice>正在讀取推薦紀錄…</ReadNotice> : !rewards ? <ReadNotice>推薦紀錄暫時無法讀取，請稍後再試。</ReadNotice> : rewards.length === 0 ? <FeatureEmpty artwork="invite"><div className="text-muted-foreground"><p>尚無推薦紀錄</p><p>可先分享會員編號給好友。</p></div></FeatureEmpty> : <div className="space-y-3">{rewards.map((r: any) => <article key={r.id} className="invitation-record"><div><p className="font-medium">{r.rewardType === "signup" ? "歷史好友註冊紀錄" : r.rewardType === "first_shipment" ? "首次集運回饋" : "集運回饋"}{r.referredMemberNo && <span className="text-muted-foreground ml-1">({r.referredName} - {r.referredMemberNo})</span>}</p><p className="text-muted-foreground">{formatDate(r.createdAt)}</p></div><Badge variant={r.status === "credited" ? "default" : "secondary"}>{r.status === "credited" ? "已入帳" : r.status === "pending" ? "待入帳" : "已過期"}</Badge><strong>{invitationPointsLabel(r.points)} 點</strong></article>)}</div>}
+      {rewardsQuery.isLoading ? <ReadNotice>正在讀取推薦紀錄…</ReadNotice> : !rewards ? <ReadNotice><UiText id="copy.ae3be69c0a9939fefa99" fallback={"推薦紀錄暫時無法讀取，請稍後再試。"} /></ReadNotice> : rewards.length === 0 ? <FeatureEmpty artwork="invite"><div className="text-muted-foreground"><p>尚無推薦紀錄</p><p><UiText id="copy.af0572f8d376b2cf0456" fallback={"可先分享會員編號給好友。"} /></p></div></FeatureEmpty> : <div className="space-y-3">{rewards.map((r: any) => <article key={r.id} className="invitation-record"><div><p className="font-medium">{r.rewardType === "signup" ? "歷史好友註冊紀錄" : r.rewardType === "first_shipment" ? "首次集運回饋" : "集運回饋"}{r.referredMemberNo && <span className="text-muted-foreground ml-1">({r.referredName} - {r.referredMemberNo})</span>}</p><p className="text-muted-foreground">{formatDate(r.createdAt)}</p></div><Badge variant={r.status === "credited" ? "default" : "secondary"}>{r.status === "credited" ? "已入帳" : r.status === "pending" ? "待入帳" : "已過期"}</Badge><strong>{invitationPointsLabel(r.points)} 點</strong></article>)}</div>}
     </CardContent></Card>
     <Card><CardHeader><CardTitle>我介紹的好友</CardTitle></CardHeader><CardContent>{referredQuery.isLoading ? <ReadNotice>正在讀取好友紀錄…</ReadNotice> : !myReferredUsers ? <ReadNotice>好友資料待確認。</ReadNotice> : !myReferredUsers.length ? <FeatureEmpty><p>目前尚無已綁定的好友。</p></FeatureEmpty> : <div className="space-y-3">{myReferredUsers.map((u: any) => <article key={u.id} className="invitation-record"><div className="flex items-center gap-3"><Users aria-hidden="true" /><div><p className="font-medium">{u.name || "用戶"}</p>{u.memberNo && <p className="font-mono text-muted-foreground">{u.memberNo}</p>}</div></div><p className="text-muted-foreground">{formatDateShort(u.createdAt)} 加入</p></article>)}</div>}</CardContent></Card>
     <Button className="w-full" variant="outline" disabled={codeQuery.isFetching || rewardsQuery.isFetching || referrerQuery.isFetching} onClick={reload}><RefreshCw aria-hidden="true" />重新讀取紀錄</Button>

@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useAutomaticReconciliation, readOriginalReceipt ,} from "@/hooks/useAutomaticReconciliation";
 import { BILLING_MODE_CONFLICT_MESSAGE, isBillingModeConflict, assertBillingSelection ,} from "@shared/billingModeConflict";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction ,} from "@/components/ui/alert-dialog";
@@ -118,7 +119,7 @@ function ClientClaimProgress({ pkg }: { pkg: Parameters<typeof ClaimProgress>[0]
     return (
       <section aria-label="補件進度" className="rounded-lg border p-3 text-sm space-y-1">
         <p className="font-semibold">{clientPackageStatus(pkg).label}</p>
-        <p>資訊尚未完成；請確認補件與審核進度，不可付款或打包集運。</p>
+        <p><UiText id="copy.f022774780eecbdd0efa" fallback={"資訊尚未完成；請確認補件與審核進度，不可付款或打包集運。"} /></p>
         {pkg.claimReviewStatus === "rejected" && <p>需補充原因：{pkg.claimPublicRejectReason?.trim() || "請補充資料；詳細原因請聯絡客服。"}</p>}
       </section>
     );
@@ -694,17 +695,12 @@ export function PackagesContent() {
                   <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 rounded-lg p-2.5 text-xs">
                     <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-500" />
                     <span>
-                      <strong>重要：</strong>
-                      請務必在購物平台收件人後方加上您的會員姓名或
-                      ID，以免包裹無法識別。
-                    </span>
+                      <strong>重要：</strong><UiText id="copy.990f67e7e5d4b42c3b24" fallback={"請務必在購物平台收件人後方加上您的會員姓名或 ID，以免包裹無法識別。"} /></span>
                   </div>
                   <div className="flex items-start gap-2 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/50 text-red-800 dark:text-red-300 rounded-lg p-2.5 text-xs">
                     <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5 text-red-500" />
                     <span>
-                      <strong>提醒：</strong>
-                      請在購物平台中【關閉】號碼保護功能，避免入庫時無法正確顯示您的收件資訊，造成無法入庫。
-                    </span>
+                      <strong>提醒：</strong><UiText id="copy.84c67b320a1c34fd5718" fallback={"請在購物平台中【關閉】號碼保護功能，避免入庫時無法正確顯示您的收件資訊，造成無法入庫。"} /></span>
                   </div>
                   <div>
                     <Label>
@@ -742,7 +738,7 @@ export function PackagesContent() {
                       />
                     </div>
                     <div>
-                      <Label>商品型號 (電器類必填)</Label>
+                      <Label><UiText id="copy.1c419548d3e0c18ca9cd" fallback={"商品型號 (電器類必填)"} /></Label>
                       <Input
                         name="modelNumber"
                         placeholder="例：V10 / BPL01DM"
@@ -751,11 +747,11 @@ export function PackagesContent() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <Label>商品規格 (電器類必填)</Label>
+                      <Label><UiText id="copy.60e2fdf63904fb0ef9c0" fallback={"商品規格 (電器類必填)"} /></Label>
                       <Input name="spec" placeholder="例：220V/500W" />
                     </div>
                     <div>
-                      <Label>商品連結 (電器類報關必填)</Label>
+                      <Label><UiText id="copy.7fa282657a6774139f08" fallback={"商品連結 (電器類報關必填)"} /></Label>
                       <Input
                         name="productUrl"
                         placeholder="淘寶/天貓商品網址"
@@ -829,7 +825,7 @@ export function PackagesContent() {
       )}
       {restoredLookup && (
         <section aria-label="上次操作結果">
-          <p>可在此確認上次結果；查無紀錄或紀錄已過期，都不代表未送出。</p>
+          <p><UiText id="copy.30f6ef365a0bb9140488" fallback={"可在此確認上次結果；查無紀錄或紀錄已過期，都不代表未送出。"} /></p>
           <OperationFeedback
             operationIdentity={restoredQueue.some(entry => entry.lookup.key === restoredLookup.key) ? null : restoredLookup.key} state={restoredState}
             onViewRecord={() => {
@@ -1035,7 +1031,7 @@ export function PackagesContent() {
           </div>
         ) : isError && !data ? (
           <div role="alert" className="text-center py-12 space-y-3">
-            <p>暫時無法載入包裹，請稍後重試。</p>
+            <p><UiText id="copy.337dd37a5542fce7bc95" fallback={"暫時無法載入包裹，請稍後重試。"} /></p>
             <Button
               onClick={() => {
                 void refetch();
@@ -1288,9 +1284,7 @@ export function PackagesContent() {
               <ShieldAlert className="h-5 w-5" />
               免責聲明
             </DialogTitle>
-            <DialogDescription>
-              下單前請務必詳閱以下條款，訂單提交並完成付款即視為您已充分閱讀、理解並同意本聲明全部內容。
-            </DialogDescription>
+            <DialogDescription><UiText id="copy.50c2bcbac0cddce3edd5" fallback={"下單前請務必詳閱以下條款，訂單提交並完成付款即視為您已充分閱讀、理解並同意本聲明全部內容。"} /></DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
             {disclaimerLoading ? (
@@ -1323,9 +1317,7 @@ export function PackagesContent() {
             <label
               htmlFor="pkg-disclaimer-agree"
               className="text-sm font-medium cursor-pointer leading-relaxed"
-            >
-              我已詳細閱讀並充分理解以上免責聲明，同意接受上述所有條款約定。
-            </label>
+            ><UiText id="copy.49ef11150ff2409468a8" fallback={"我已詳細閱讀並充分理解以上免責聲明，同意接受上述所有條款約定。"} /></label>
           </div>
           <DialogFooter className="gap-2">
             <Button
@@ -1373,9 +1365,7 @@ export function PackagesContent() {
       >
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0">
           <DialogTitle className="sr-only">建立集運單</DialogTitle>
-          <DialogDescription className="sr-only">
-            選擇包裹並填寫收件人資訊以建立集運單
-          </DialogDescription>
+          <DialogDescription className="sr-only"><UiText id="copy.df184864dc4f57d72b0d" fallback={"選擇包裹並填寫收件人資訊以建立集運單"} /></DialogDescription>
           <CreateShipmentWizard
             onClose={() => {
               setShowShipmentWizard(false);
@@ -1631,9 +1621,7 @@ export function ClaimPackageDialog({
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            輸入您的包裹完整物流單號，搜尋倉庫中尚未認領的包裹並將其加入您的帳戶。
-          </p>
+          <p className="text-sm text-muted-foreground"><UiText id="copy.72070871af0a1c7de84a" fallback={"輸入您的包裹完整物流單號，搜尋倉庫中尚未認領的包裹並將其加入您的帳戶。"} /></p>
           <div className="flex gap-2">
             <Input
               placeholder="輸入完整物流單號..."
@@ -1662,7 +1650,7 @@ export function ClaimPackageDialog({
 
           {claimedId !== null && (
             <div role="status">
-              <p>包裹已認領，請重新取得補件資料。</p>
+              <p><UiText id="copy.7816eca9a68e20bcd6ca" fallback={"包裹已認領，請重新取得補件資料。"} /></p>
               <Button
                 variant="outline"
                 onClick={async () => {
@@ -1702,7 +1690,7 @@ export function ClaimPackageDialog({
                 </div>
               ) : searchFailed ? (
                 <div role="alert">
-                  <p>暫時無法取得認領搜尋結果，請重新搜尋。</p>
+                  <p><UiText id="copy.8fe5b15d97e58ded12e0" fallback={"暫時無法取得認領搜尋結果，請重新搜尋。"} /></p>
                 </div>
               ) : (results?.length ?? 0) > 0 ? (
                 <div className="divide-y max-h-60 overflow-y-auto">
@@ -1751,12 +1739,8 @@ export function ClaimPackageDialog({
               ) : (
                 <div className="text-center py-8">
                   <Package className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
-                  <p className="text-sm text-muted-foreground">
-                    沒有找到符合的未認領包裹
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    請確認物流單號是否正確，或聯繫客服
-                  </p>
+                  <p className="text-sm text-muted-foreground"><UiText id="copy.e90645a57dd8ceed091c" fallback={"沒有找到符合的未認領包裹"} /></p>
+                  <p className="text-xs text-muted-foreground mt-1"><UiText id="copy.aeaff3ae8eaf70315195" fallback={"請確認物流單號是否正確，或聯繫客服"} /></p>
                 </div>
               )}
             </div>

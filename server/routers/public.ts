@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
+import { uiTextPublicProcedure } from "./uiText";
 import {
   listPublishedNews, getNewsById, listActiveFaqs, getStaticContent,
   getSettingByKey, createQuote, getDb,
@@ -140,6 +141,7 @@ export const publicRouter = router({
     }),
   clientFeatures: publicProcedure.query(() => getClientFeatureFlags()),
   logisticsTutorial: publicProcedure.query(() => readLogisticsTutorial()),
+  uiText: uiTextPublicProcedure,
   // LINE 登入 URL（未登入用戶使用）
   lineLoginUrl: publicProcedure
     .input(z.object({ origin: z.string(), refCode: z.string().optional() }))

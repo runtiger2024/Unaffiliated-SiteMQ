@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -74,11 +75,11 @@ export function ShipmentReasonDialog({ action, onClose, onConfirmed }: Props) {
       <fieldset disabled={pending || blocked} className="space-y-4">
         <Label>內部{action?.kind === "reject" ? "退回" : "取消"}原因 *</Label>
         <Textarea aria-label="專用操作內部原因" value={reason} onChange={event => setReason(event.target.value)} rows={3} />
-        <p className="text-sm">內部原因不會自動轉為公開原因；客戶說明僅使用下方明選的受控文字。</p>
+        <p className="text-sm"><UiText id="copy.c4fc93d3b08676e55cbe" fallback={"內部原因不會自動轉為公開原因；客戶說明僅使用下方明選的受控文字。"} /></p>
         <PublicReasonSelect status={action?.kind === "reject" ? "RETURNED" : "CANCELLED"} value={publicReason} onChange={setPublicReason} />
       </fieldset>
       {error && <p role="alert">{error}</p>}
-      {!pending && (blocked || state === "unknown") && <p role="status">尚未確認本次操作結果，已停止再次送出。關閉或重讀目前狀態都不能證明本次成功或未送出；請核對原操作紀錄，不要盲目重送。</p>}
+      {!pending && (blocked || state === "unknown") && <p role="status"><UiText id="copy.aef29ab8b3ab26329778" fallback={"尚未確認本次操作結果，已停止再次送出。關閉或重讀目前狀態都不能證明本次成功或未送出；請核對原操作紀錄，不要盲目重送。"} /></p>}
       <DialogFooter>
         <Button variant="outline" disabled={pending} onClick={onClose}>關閉</Button>
         <Button variant="destructive" disabled={pending || blocked} onClick={() => { void submit(); }}>{pending ? "處理中…" : action?.kind === "reject" ? "確認退回" : "確認取消"}</Button>

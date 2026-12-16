@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { UiText } from "@/components/UiText";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import {
@@ -33,6 +34,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MembershipApplicationNotice } from "@/components/BusinessMembershipActions";
 import { BusinessMembershipLifecycleAdmin } from "@/components/BusinessMembershipLifecycleAdmin";
 import { useCoinAdminPullRefresh } from "@/components/CoinOperationsAdmin";
+import { Switch } from "@/components/ui/switch";
+import { AdminActionBar, AdminRecordShell, AdminRuleHelp, AdminWorkSections, useAdminLeaveGuard } from "@/components/admin/AdminWorkspaces";
 /** 沿用已認證的 tRPC provider，限定會員管理 API 型別。 */
 const api = (
   trpc as unknown as {
@@ -72,22 +75,31 @@ function key(id: number) {
   return `runpiggy_membership_admin_receipt_v1_${id}`;
 }
 /** 僅保存原請求識別，以便恢復待確認操作，不保存設定或個資。 */
-export function BusinessMembershipAdmin() {
+export function BusinessMembershipAdmin({ levelSettings, levelDirty = false, levelBusy = false }: { levelSettings?: ReactNode; levelDirty?: boolean; levelBusy?: boolean }) {
   const auth = useAuth();
   return auth.user?.role === "admin" ? (
     <MembershipAdminContent
       key={`${auth.user.id}:${auth.sessionScope.epoch}`}
       accountId={auth.user.id}
       auth={auth}
+      levelSettings={levelSettings}
+      levelDirty={levelDirty}
+      levelBusy={levelBusy}
     />
-  ) : null;
+  ) : <>{levelSettings}</>;
 }
 function MembershipAdminContent({
   accountId,
   auth,
+  levelSettings,
+  levelDirty,
+  levelBusy,
 }: {
   accountId: number;
   auth: ReturnType<typeof useAuth>;
+  levelSettings?: ReactNode;
+  levelDirty: boolean;
+  levelBusy: boolean;
 }) {
   const config = api.adminConfig.useQuery(undefined, {
       retry: false,
@@ -142,6 +154,22 @@ function MembershipAdminContent({
       Partial<Record<NumericName, string>>
     >({}),
     [effectiveDate, setEffectiveDate] = useState("");
+  const [activeWork, setActiveWork] = useState("plan");
+  const [reviewDirty, setReviewDirty] = useState(false);
+  const [lifecycleState, setLifecycleState] = useState({ dirty: false, busy: false, pending: false });
+  useAdminLeaveGuard(dirty || reviewDirty || levelDirty || lifecycleState.dirty, busy || !!pending || levelBusy || lifecycleState.busy || lifecycleState.pending);
+  const canChangeApplication = useAdminLeaveGuard(reviewDirty, busy || !!pending);
+  function inspectApplication(a: MembershipApplication) {
+    if (selected?.id !== a.id && !canChangeApplication()) return;
+    if (selected?.id !== a.id) {
+      setSelected(a);
+      setAmount(String(a.snapshot.annualFeeCents ?? ""));
+      setReference("");
+      setNote("");
+      setReviewDirty(false);
+    }
+    setActiveWork("applications");
+  }
   const savedPolicy = useRef<PolicySetting>({
       enabled: false,
       effectiveAt: null,
@@ -274,6 +302,7 @@ function MembershipAdminContent({
       setSelected(a =>
         a?.id === r.result!.application!.id ? r.result!.application! : a
       );
+    if (r.result?.application) setReviewDirty(false);
     void config.refetch();
     void list.refetch();
   }
@@ -284,6 +313,7 @@ function MembershipAdminContent({
     if (
       lock.current ||
       pendingRef.current ||
+      pending ||
       loadingPending ||
       lockFailed ||
       version === null ||
@@ -294,6 +324,9 @@ function MembershipAdminContent({
       !current()
     )
       return;
+    if (kind === "REVIEW" && !window.confirm(decision === "APPROVE"
+      ? `確認核款並開通會員 #${selected?.accountId} 的原快照期間？本次核對 ${amount} 分。`
+      : `確認拒絕會員 #${selected?.accountId} 的本次申請並保留原因？`)) return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -406,22 +439,30 @@ function MembershipAdminContent({
   return (
     <Card {...pull.handlers} className="min-w-0 border-primary/20 [overflow-wrap:anywhere] [&_button]:max-w-full [&_button]:h-auto [&_button]:shrink [&_input]:min-w-0 [&_select]:min-w-0 [&_label]:min-w-0 [&_label]:block">
       <CardHeader>
-        <CardTitle>商業會員正式設定與核款</CardTitle>
+        <CardTitle>會員等級與商業會員</CardTitle>
       </CardHeader>
       <CardContent className="min-w-0 space-y-4 text-base">
-        <p>
-          一般等級、免費推廣大使與付費商業會員獨立。空白數值代表未設定，不收費、不套舊年費。新版本不覆寫已核准權益快照。
-        </p>
-        <details>
-          <summary className="min-h-11 cursor-pointer">
-            ？方案與核款規則
-          </summary>
+        <p><UiText id="copy.d023e6400a0f0f41f3da" fallback={"一般等級、免費推廣大使與付費商業會員獨立。空白數值代表未設定，不收費、不套舊年費。新版本不覆寫已核准權益快照。"} /></p>
+        {pending ? <AdminActionBar status={`原${pending.kind === "CONFIG" ? "設定保存" : "核款審核"}操作結果待確認，禁止重送。識別：${pending.operationKey}`}>
+          <Button variant="outline" disabled={busy} onClick={() => void reconcile()}>查原操作收據</Button>
+        </AdminActionBar> : null}
+        {error ? <p role="alert" className="text-destructive">{error}</p> : null}
+        {notice ? <p role="status">{notice}</p> : null}
+        {lifecycleState.pending ? <AdminActionBar status="商業會員權益或銀行退費操作結果待確認，請回原案件查詢原紀錄，不得另開申請或重送。">
+          <Button variant="outline" onClick={() => setActiveWork("members")}>返回商業會員原操作</Button>
+        </AdminActionBar> : null}
+        {(dirty || reviewDirty || levelDirty || lifecycleState.dirty) ? <p role="status">有未儲存內容；切換工作會保留草稿。</p> : null}
+        <AdminWorkSections active={activeWork} onSelect={setActiveWork}
+          disabled={busy || levelBusy || lifecycleState.busy}
+          label="會員管理工作" sections={[
+          { id: "plan", label: "方案設定", content: <>
+        <AdminRuleHelp title="方案與核款規則">
           <p className="leading-7">
             年費與滿額門檻請輸入整數元；舊有非整元金額以元分讀回（如
             101元1分），可精確保留，不四捨五入。運費減免仍可在後台調整，與普通等級取較優、不疊加；推薦倍率僅適用原小豬幣推薦政策。新版日常推薦固定
             0.5%／1%，不疊乘會員推薦倍率。折扣最多兩位、倍率最多四位小數。設定完整才能啟用；新版滿額只核對單筆基本運費，不作開通前消費資格；舊版累計資格按原設定及申請快照保留。不改歷史積分、不新增提領。
           </p>
-        </details>
+        </AdminRuleHelp>
         {config.error ? (
           <p role="alert">設定讀取失敗：{config.error.message}</p>
         ) : null}
@@ -482,12 +523,8 @@ function MembershipAdminContent({
             }}
           >
             <option value="">尚未設定</option>
-            <option value="DELIVERED_SHIPMENT_PAID_TOTAL_V1">
-              歷史累計申請資格 V1（保留原快照）
-            </option>
-            <option value="SINGLE_BASIC_FREIGHT_V2">
-              單筆基本運費折扣門檻 V2（無開通前消費門檻）
-            </option>
+            <option value="DELIVERED_SHIPMENT_PAID_TOTAL_V1"><UiText id="copy.1cf1766dc3c7b1091fc7" fallback={"歷史累計申請資格 V1（保留原快照）"} /></option>
+            <option value="SINGLE_BASIC_FREIGHT_V2"><UiText id="copy.24f21fd3833de63463db" fallback={"單筆基本運費折扣門檻 V2（無開通前消費門檻）"} /></option>
           </select>
         </Label>
         <Label className="block">
@@ -500,17 +537,12 @@ function MembershipAdminContent({
           />
         </Label>
         <label className="flex items-center gap-3 min-h-11">
-          <input
-            type="checkbox"
+          <Switch
             checked={draft.enabled}
             disabled={disabled}
-            onChange={e => update("enabled", e.target.checked)}
-          />
-          啟用新申請（必須所有設定完整）
-        </label>
-        <Label className="block" htmlFor="membership-effectiveAt">
-          方案生效時間（台灣 UTC+08:00）
-          <Input
+            onCheckedChange={value => update("enabled", value)}
+          /><UiText id="copy.4cf5ac1d709e9f4c046a" fallback={"啟用新申請（必須所有設定完整）"} />（草稿：{draft.enabled ? "已啟用" : "未啟用"}）</label>
+        <Label className="block" htmlFor="membership-effectiveAt"><UiText id="copy.dc1acd194501c40d5f29" fallback={"方案生效時間（台灣 UTC+08:00）"} /><Input
             id="membership-effectiveAt"
             type="datetime-local"
             step="0.001"
@@ -525,9 +557,7 @@ function MembershipAdminContent({
         <p>
           已保存狀態：{policyStatus(savedPolicy.current)}；生效時間（台灣）：
           {taiwanDateTime(savedPolicy.current.effectiveAt).replace("T", " ") ||
-            "未設定"}
-          。已有生效時間不可變更。
-        </p>
+            "未設定"}<UiText id="copy.eee8247a821c592d220e" fallback={"。已有生效時間不可變更。"} /></p>
         {dateError ? <p role="alert">{dateError}</p> : null}
         {!parsed.success ? (
           <p role="alert">
@@ -536,14 +566,14 @@ function MembershipAdminContent({
               .join("；")}
           </p>
         ) : null}
-        <div className="flex gap-3 flex-wrap">
+        <AdminActionBar status="本次只儲存商業會員方案新版本；已核准申請維持原權益快照。">
           <Button
             disabled={
               disabled || !parsed.success || invalidUnits || !!dateError
             }
             onClick={() => void run("CONFIG")}
           >
-            保存至伺服器新版本
+            儲存方案設定並建立新版本
           </Button>
           {pending ? (
             <Button
@@ -554,35 +584,11 @@ function MembershipAdminContent({
               查原操作收據
             </Button>
           ) : null}
-        </div>
-        {pending ? (
-          <p role="status">
-            原{pending.kind === "CONFIG" ? "設定保存" : "核款審核"}
-            操作結果待確認，禁止重送。識別：
-            {pending.operationKey}
-          </p>
-        ) : null}
-        {error ? (
-          <p role="alert" className="text-destructive">
-            {error}
-          </p>
-        ) : null}
-        {notice ? <p role="status">{notice}</p> : null}
-        <BusinessMembershipLifecycleAdmin
-          accountId={accountId}
-          beforeOperation={freshAdmin}
-          pullBlocked={pullBlocked}
-          pullBlockedRef={lifecyclePullBlocked}
-          onInspect={a => {
-            setSelected(a);
-            setAmount(String(a.snapshot.annualFeeCents ?? ""));
-            setReference("");
-            setNote("");
-          }}
-        />
-        <h3 className="text-xl font-bold pt-4">
-          本人申請／銀行憑證核款（最近100筆）
-        </h3>
+        </AdminActionBar>
+          </> },
+          { id: "applications", label: "申請核款", content: <>
+        <div hidden={!!selected} inert={selected ? true : undefined} className="space-y-4">
+        <h3 className="text-xl font-bold pt-4"><UiText id="copy.12819b2a96e2c17e8630" fallback={"本人申請／銀行憑證核款（最近100筆）"} /></h3>
         {list.error ? (
           <p role="alert">申請列表讀取失敗：{list.error.message}</p>
         ) : null}
@@ -602,25 +608,23 @@ function MembershipAdminContent({
             <Button
               variant="outline"
               disabled={disabled}
-              onClick={() => {
-                setSelected(a);
-                setAmount(String(a.snapshot.annualFeeCents ?? ""));
-                setReference("");
-                setNote("");
-              }}
+              onClick={() => inspectApplication(a)}
             >
               檢視此申請與憑證
             </Button>
           </div>
         ))}
+        {!list.isFetching && !list.error && list.data?.length === 0 ? <p>目前沒有申請紀錄。</p> : null}
+        </div>
         {selected ? (
-          <section className="border rounded p-4 space-y-3">
-            <h4>
-              核對會員 #{selected.accountId} · 申請 {selected.id}
-            </h4>
+          <AdminRecordShell title={`核對會員 #${selected.accountId} · 申請 ${selected.id}`}
+            summary={`${selected.status} · ${selected.snapshot.revision ?? "歷史未設定"} · v${selected.version} · ${selected.startsAt ?? "未核准"} ～ ${selected.endsAt ?? "未核准"}`}
+            dirty={reviewDirty} blocked={busy || !!pending}
+            onBack={() => { setSelected(null); setReviewDirty(false); }}>
+          <AdminWorkSections label="申請案件內容" initial="review" sections={[
+          { id: "review", label: "憑證與核款", content: <>
             <p>
-              快照 {selected.snapshot.revision}；條款：
-              {selected.snapshot.termsText}
+              本次核對方案快照：{selected.snapshot.revision}；完整條款請選「本期權益與條款」。
             </p>
             <p>
               憑證狀態：{selected.proof?.state ?? "無"}；末五碼：
@@ -633,17 +637,14 @@ function MembershipAdminContent({
                 rel="noopener noreferrer"
                 className="underline text-primary"
                 href={selected.proof.url}
-              >
-                開啟本人原憑證（僅人工核對，不自動判付款）
-              </a>
+              ><UiText id="copy.4a83eaa1e990f50ee7b6" fallback={"開啟本人原憑證（僅人工核對，不自動判付款）"} /></a>
             ) : null}
-            <MembershipApplicationNotice application={selected} />
             <Label className="block">
               銀行唯一入款流水（不得借用已付訂單）
               <Input
                 value={reference}
                 disabled={disabled}
-                onChange={e => setReference(e.target.value)}
+                onChange={e => { setReference(e.target.value); setReviewDirty(true); }}
               />
             </Label>
             <Label className="block">
@@ -652,7 +653,7 @@ function MembershipAdminContent({
                 value={amount}
                 inputMode="numeric"
                 disabled={disabled}
-                onChange={e => setAmount(e.target.value)}
+                onChange={e => { setAmount(e.target.value); setReviewDirty(true); }}
               />
             </Label>
             <Label className="block">
@@ -660,10 +661,10 @@ function MembershipAdminContent({
               <Textarea
                 value={note}
                 disabled={disabled}
-                onChange={e => setNote(e.target.value)}
+                onChange={e => { setNote(e.target.value); setReviewDirty(true); }}
               />
             </Label>
-            <div className="flex gap-3 flex-wrap">
+            <AdminActionBar status="核款只開通原申請快照期間；拒絕與核款各自確認。">
               <Button
                 disabled={
                   disabled ||
@@ -689,9 +690,35 @@ function MembershipAdminContent({
               >
                 拒絕本次申請
               </Button>
-            </div>
-          </section>
+            </AdminActionBar>
+          </> },
+          { id: "snapshot", label: "本期權益與條款", content: <>
+            <p>年費：{selected.snapshot.annualFeeCents ?? "未設定"} 分；有效天數：{selected.snapshot.validityDays ?? "未設定"}</p>
+            <p>運費減免：{selected.snapshot.discountBps ?? "未設定"} 基點；滿額門檻：{selected.snapshot.spendingThresholdCents ?? "未設定"} 分</p>
+            <MembershipApplicationNotice application={selected} />
+          </> },
+          { id: "history", label: "原核款紀錄", content: <>
+            <p>申請時間：{selected.createdAt}</p>
+            {selected.review ? <><p>核對人員：#{selected.review.adminId}；核對時間：{selected.review.at}</p>
+              <p>原銀行流水：{selected.review.bankReference}；原核款：{selected.review.confirmedAmountCents} 分</p>
+              <p className="whitespace-pre-wrap">核對說明：{selected.review.note}</p></> : <p>尚無核款紀錄。</p>}
+          </> },
+          ]} />
+          </AdminRecordShell>
         ) : null}
+          </> },
+          { id: "members", label: "商業會員名單", content:
+        <BusinessMembershipLifecycleAdmin
+          accountId={accountId}
+          beforeOperation={freshAdmin}
+          pullBlocked={pullBlocked}
+          pullBlockedRef={lifecyclePullBlocked}
+          onWorkspaceState={setLifecycleState}
+          onInspect={inspectApplication}
+        />
+          },
+          ...(levelSettings ? [{ id: "levels", label: "等級設定", content: levelSettings }] : []),
+        ]} />
       </CardContent>
     </Card>
   );

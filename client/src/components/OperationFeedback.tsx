@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useAutomaticReconciliation } from "@/hooks/useAutomaticReconciliation";
 import { useEffect, useSyncExternalStore } from 'react';
 import { Button } from './ui/button';
@@ -22,5 +23,5 @@ export function WebConnectivityFeedback() {
 export function ReadFreshness({ lastFetchedAt, pending = false, failed = false, showReadTime = true }: { lastFetchedAt?: string | Date | null; pending?: boolean; failed?: boolean; showReadTime?: boolean }) {
   const valid = lastFetchedAt && (lastFetchedAt instanceof Date || /(?:Z|[+-]\d{2}:\d{2})$/.test(lastFetchedAt)) && Number.isFinite(new Date(lastFetchedAt).getTime());
   if (!showReadTime && !pending && !failed) return null;
-  return <div className="text-sm leading-6" aria-live="polite">{showReadTime && <p>{valid ? <>上次成功讀取：<time>{new Date(lastFetchedAt!).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })}</time></> : '尚未取得資料'}</p>}{pending ? <p>正在更新，可繼續查看目前內容。</p> : failed ? <p>部分資料未更新，請重新整理。</p> : null}</div>;
+  return <div className="text-sm leading-6" aria-live="polite">{showReadTime && <p>{valid ? <>上次成功讀取：<time>{new Date(lastFetchedAt!).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })}</time></> : '尚未取得資料'}</p>}{pending ? <p><UiText id="copy.be928ede3b3650f5112f" fallback={"正在更新，可繼續查看目前內容。"} /></p> : failed ? <p><UiText id="copy.d05458fb0817b353d061" fallback={"部分資料未更新，請重新整理。"} /></p> : null}</div>;
 }

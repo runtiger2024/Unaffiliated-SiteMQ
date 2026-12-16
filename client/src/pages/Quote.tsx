@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -172,7 +173,7 @@ export default function Quote() {
             <div>
               <p className="text-xs font-bold tracking-[0.18em] text-blue-100">RUN PIGGY · QUOTE</p>
               <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{t("運費試算")}</h1>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100">家具逐箱比較材積費與重量費；海快以最後出貨包的材積重與整包實重比較，取得運費預估。</p>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100"><UiText id="copy.5c4bff5079266782104a" fallback={"家具逐箱比較材積費與重量費；海快以最後出貨包的材積重與整包實重比較，取得運費預估。"} /></p>
             </div>
           </div>
         </div>
@@ -224,7 +225,7 @@ export default function Quote() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                {usesFinalPacking && <p className="text-sm leading-6">海快請另填打包後的外箱尺寸與含包材總重量，運費以每個打包外箱計算。</p>}
+                {usesFinalPacking && <p className="text-sm leading-6"><UiText id="copy.19ac52b005c815492fdd" fallback={"海快請另填打包後的外箱尺寸與含包材總重量，運費以每個打包外箱計算。"} /></p>}
                 {/* Item List */}
                 <div className="space-y-3">
                   {items.map((item, i) => (
@@ -257,7 +258,7 @@ export default function Quote() {
             {/* Results */}
             {calcResult?.calculationResult && (
               <div id="quote-results">
-                <p className="mb-3 text-base leading-6">本次派送地區：{calcResult.deliverySnapshot.label}（手動確認），參考費率 NT${calcResult.deliverySnapshot.fee.toLocaleString()}/CBM</p>
+                <p className="mb-3 text-base leading-6">本次派送地區：{calcResult.deliverySnapshot.label}<UiText id="copy.a2df1ad9219ea969e674" fallback={"（手動確認），參考費率 NT$"} />{calcResult.deliverySnapshot.fee.toLocaleString()}/CBM</p>
                 {isFinalPackedSeaExpressResult(calcResult.calculationResult) ? <SeaExpressQuoteResults result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} feeDocument={calcResult.feeDocument} customerFeeSummary={calcResult.customerFeeSummary} /> : <><FeeDocumentMeta meta={calcResult.feeDocument ?? estimateFeeDocument(calcResult.quoteId, null)} /><Button variant="outline" disabled={exporting} onClick={() => { void exportFurniture(); }}>匯出家具預估 PDF</Button><ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} summary={calcResult.customerFeeSummary} /></>}
               </div>
             )}
@@ -434,13 +435,11 @@ export function ResultsDisplay({ result, rules, summary }: { result: any; rules:
               </div>
               {item.hasOversizedItem && (
                 <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品尺寸超長，整單將加收超長費
-                </div>
+                  <AlertTriangle className="h-3.5 w-3.5" /><UiText id="copy.ff8a7b3ff80483684725" fallback={"此商品尺寸超長，整單將加收超長費"} /></div>
               )}
               {item.isOverweight && (
                 <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品單件超重，整單將加收超重費
-                </div>
+                  <AlertTriangle className="h-3.5 w-3.5" /><UiText id="copy.8665328b13a0d1949379" fallback={"此商品單件超重，整單將加收超重費"} /></div>
               )}
             </CardContent>
           </Card>
@@ -453,9 +452,7 @@ export function ResultsDisplay({ result, rules, summary }: { result: any; rules:
           <h4 className="font-bold text-base flex items-center gap-2">費用總結</h4>
           <FeeSummary summary={summary ?? estimateFeeSummary(result)} />
           {result.hasAnyOverweightItem && (
-            <div className="bg-destructive/10 border border-destructive/30 text-destructive text-xs rounded-md p-3 text-center font-semibold">
-              該貨物超重(單件&gt;={rules?.OVERWEIGHT_LIMIT}kg)，請客戶於台灣端自行安排堆高機。
-            </div>
+            <div className="bg-destructive/10 border border-destructive/30 text-destructive text-xs rounded-md p-3 text-center font-semibold"><UiText id="copy.257af32a0b624d547612" fallback={"該貨物超重(單件>="} />{rules?.OVERWEIGHT_LIMIT}<UiText id="copy.156bbe2cb403e35c1beb" fallback={"kg)，請客戶於台灣端自行安排堆高機。"} /></div>
           )}
         </CardContent>
       </Card>

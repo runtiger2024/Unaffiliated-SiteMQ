@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSyncExternalStore } from "react";
 import { Link, useLocation, useRoute, useSearch } from "wouter";
@@ -441,7 +442,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
               {mode === "WAREHOUSE" ? "送倉單價" : "直送台灣單價"}
             </p>
             <p className="mall-price mt-1 text-3xl font-bold">
-              {campaignMode?<p>活動模式價格 NT${(campaignMode.priceMoneyCents/100).toLocaleString("zh-TW")}；每期跨SKU一件，結帳確認本期條款。</p>:<SkuPrice sku={sku} mode={mode} />}
+              {campaignMode?<p>活動模式價格 NT${(campaignMode.priceMoneyCents/100).toLocaleString("zh-TW")}<UiText id="copy.01ecb1ebe2b1c2f486a2" fallback={"；每期跨SKU一件，結帳確認本期條款。"} /></p>:<SkuPrice sku={sku} mode={mode} />}
             </p>
           </div>
           <div className="space-y-2">
@@ -463,20 +464,16 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
               className="h-12 text-base"
             />
             {qty === null && (
-              <p className="text-sm text-destructive">
-                請選擇可售範圍內的整數數量。
-              </p>
+              <p className="text-sm text-destructive"><UiText id="copy.9a1ab180bdb54614232f" fallback={"請選擇可售範圍內的整數數量。"} /></p>
             )}
           </div>
         </>
       )}
-      {skuId !== null && !sku && (<Notice warning>此規格目前無法選購，請重新選擇；不會自動替換其他規格。</Notice>)}
+      {skuId !== null && !sku && (<Notice warning><UiText id="copy.6871dd2e3a34badafa4d" fallback={"此規格目前無法選購，請重新選擇；不會自動替換其他規格。"} /></Notice>)}
       <DeliveryCostComparison sku={sku} quantity={qty} selectedMode={mode}/>
       <FeeNotice />
       {error && (
-        <p role="alert" className="text-sm text-destructive">
-          無法確認登入狀態，請重新整理。
-        </p>
+        <p role="alert" className="text-sm text-destructive"><UiText id="copy.04a0c70f78e198d6e32d" fallback={"無法確認登入狀態，請重新整理。"} /></p>
       )}
     </div>
   );
@@ -581,15 +578,14 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
               </Button>
             </div>
           </div>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={savePreferences} onChange={e=>setSavePreferences(e.target.checked)} disabled={busy||writeUnknown}/>保存本次選擇規格／配送偏好
-          </label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={savePreferences} onChange={e=>setSavePreferences(e.target.checked)} disabled={busy||writeUnknown}/><UiText id="copy.2ba912b7db1d8d229757" fallback={"保存本次選擇規格／配送偏好"} /></label>
           <Button variant="outline" disabled={busy||writeUnknown||wishlistRead.pending||!!wishlistRead.error||saveWishlist.isPending||updateWishlist.isPending} onClick={()=>void saveFavorite()}>{wishlistRead.data && savePreferences ? "更新收藏偏好" : "加入願望清單"}</Button>
-          {!!wishlistRead.error && (<><Notice warning>收藏資料暫時無法取得，不會自動替換偏好。</Notice><Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void wishlistRead.reload();}}>重新讀取收藏偏好</Button></>)}
+          {!!wishlistRead.error && (<><Notice warning><UiText id="copy.26acbc98bc2683ac86d5" fallback={"收藏資料暫時無法取得，不會自動替換偏好。"} /></Notice><Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void wishlistRead.reload();}}>重新讀取收藏偏好</Button></>)}
           {feedback && <p role="status">{feedback}</p>}
-          {invalidCartContext && (<Notice warning>原購物車品項無效，請返回購物車。</Notice>)}
-          {cartItemId && !!contextRead.error && (<Notice warning>暫時無法確認原品項，請返回購物車重新整理。</Notice>)}
+          {invalidCartContext && (<Notice warning><UiText id="copy.669fe7895be980a6446b" fallback={"原購物車品項無效，請返回購物車。"} /></Notice>)}
+          {cartItemId && !!contextRead.error && (<Notice warning><UiText id="copy.75d80795812c272169a4" fallback={"暫時無法確認原品項，請返回購物車重新整理。"} /></Notice>)}
           {writeUnknown && (<Notice warning>尚未確認操作結果；<Link href="/mall/cart">查看購物車</Link>／<Link href="/mall/wishlist">查看願望清單</Link>，請勿重複加入。</Notice>)}
-          {(pendingCart || buyBarrier || recoveryError) && (<Notice warning>上次購物車變更尚待確認；請勿重複加入或購買。{(pendingCart || buyBarrier) && <Button variant="outline" disabled={busy} onClick={() => void checkOriginalCart()}>查看上次購物車變更結果</Button>}</Notice>)}
+          {(pendingCart || buyBarrier || recoveryError) && (<Notice warning><UiText id="copy.8cf5fd31852381d95adb" fallback={"上次購物車變更尚待確認；請勿重複加入或購買。"} />{(pendingCart || buyBarrier) && <Button variant="outline" disabled={busy} onClick={() => void checkOriginalCart()}>查看上次購物車變更結果</Button>}</Notice>)}
           {added && (
             <Button asChild variant="outline" className="h-12 w-full">
               <Link href="/mall/cart">已加入・前往購物車</Link>
@@ -609,9 +605,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-12 items-center text-primary underline"
-          >
-            在 YouTube 外部觀看商品影片
-          </a>
+          ><UiText id="copy.51ff0f78c4fdd9e8f092" fallback={"在 YouTube 外部觀看商品影片"} /></a>
         )}
       </section>
       <section className={panelClass}>
@@ -684,12 +678,10 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
           <div className="mall-sheet-scroll">{options("sheet")}</div>
           <div className="mall-sheet-footer space-y-2">
             {feedback && <p role="status">{feedback}</p>}
-            {(pendingCart || buyBarrier || recoveryError) && <Notice warning>原操作尚待核對，請勿重複加入。{(pendingCart || buyBarrier) && <Button variant="outline" disabled={busy} onClick={() => void checkOriginalCart()}>查看上次購物車變更結果</Button>}</Notice>}
+            {(pendingCart || buyBarrier || recoveryError) && <Notice warning><UiText id="copy.cb252d95efc809c23e82" fallback={"原操作尚待核對，請勿重複加入。"} />{(pendingCart || buyBarrier) && <Button variant="outline" disabled={busy} onClick={() => void checkOriginalCart()}>查看上次購物車變更結果</Button>}</Notice>}
             <Button asChild variant="outline" className="h-12 w-full"><Link href="/mall/cart">查看購物車（不會重送）</Link></Button>
             {intent === "buy" && (
-              <p className="text-xs text-muted-foreground">
-                本次僅結帳此規格；購物車已有同規格會合併數量，請在結帳頁核對。
-              </p>
+              <p className="text-xs text-muted-foreground"><UiText id="copy.4102c1966b8f4854283e" fallback={"本次僅結帳此規格；購物車已有同規格會合併數量，請在結帳頁核對。"} /></p>
             )}
             <Button
               className="h-12 w-full text-base"
@@ -725,7 +717,7 @@ export default function Product() {
   return (
     <MallShell title="商品詳情" wide>
       {id === null ? (
-        <Notice warning>找不到此商品，請返回商城重新選購。</Notice>
+        <Notice warning><UiText id="copy.d6a68eec10d1e3020f31" fallback={"找不到此商品，請返回商城重新選購。"} /></Notice>
       ) : config.isLoading ? (
         <Loading />
       ) : config.error ? (

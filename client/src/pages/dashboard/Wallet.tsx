@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { CashWalletPanel1211 } from "@/components/CashWalletPanel1211";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,13 +26,13 @@ export function WalletContent() {
     user.id !== sessionScope.accountId ||
     !cashScopeCurrent1211(sessionScope)
   ) {
-    return <p role="status">正在確認我的錢包登入身分…</p>;
+    return <p role="status"><UiText id="copy.9daa76f6479b06913a50" fallback={"正在確認我的錢包登入身分…"} /></p>;
   }
   return (
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight">我的錢包</h1>
-        <p>現金與積分各自列示，不合併為同一餘額。</p>
+        <p><UiText id="copy.6e67d8b386c34281bf9e" fallback={"現金與積分各自列示，不合併為同一餘額。"} /></p>
       </header>
       <CashWalletPanel1211 />
       <PointsSection1211
@@ -70,11 +71,9 @@ function PointsSection1211() {
             </div>
             <Star aria-hidden="true" className="h-10 w-10 text-amber-500/30" />
           </div>
-          <p>
-            沿用原積分規則與獨立帳本；此頁不建立新的積分折抵功能。已有積分須先依原流程處理，再抵用現金。
-          </p>
+          <p><UiText id="copy.b3252e650a5b7d61d3a4" fallback={"沿用原積分規則與獨立帳本；此頁不建立新的積分折抵功能。已有積分須先依原流程處理，再抵用現金。"} /></p>
           {points.failureKind && (
-            <p role="alert">積分資料未更新，請重新讀取；現金資料仍獨立可查。</p>
+            <p role="alert"><UiText id="copy.53a6261b4719275ef2b0" fallback={"積分資料未更新，請重新讀取；現金資料仍獨立可查。"} /></p>
           )}
           <button
             type="button"
@@ -91,7 +90,7 @@ function PointsSection1211() {
         </CardHeader>
         <CardContent>
           {ledger.failureKind && (
-            <p role="alert">積分交易資料未更新，請重新讀取。</p>
+            <p role="alert"><UiText id="copy.0c233feb096a30f1c114" fallback={"積分交易資料未更新，請重新讀取。"} /></p>
           )}
           {!ledger.value ? (
             <p>{ledger.pending ? "載入積分交易…" : "尚未取得積分紀錄"}</p>

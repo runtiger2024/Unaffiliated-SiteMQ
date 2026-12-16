@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -35,15 +36,11 @@ export function WarehouseOverview({
     );
   if (error || !user)
     return (
-      <div className="warehouse-overview" role="alert">
-        請重新登入以讀取倉庫總覽。
-      </div>
+      <div className="warehouse-overview" role="alert"><UiText id="copy.f408b6e386277b4dd2d6" fallback={"請重新登入以讀取倉庫總覽。"} /></div>
     );
   if (controlledWarehouseId === null)
     return (
-      <div className="warehouse-overview" role="status">
-        請先選擇實際作業倉庫，再讀取入庫歷史與在庫統計。
-      </div>
+      <div className="warehouse-overview" role="status"><UiText id="copy.6f8d22e6a73376e3f30a" fallback={"請先選擇實際作業倉庫，再讀取入庫歷史與在庫統計。"} /></div>
     );
   return (
     <OverviewSession
@@ -222,7 +219,7 @@ function OverviewSession({
         ) : denied ? (
           <p role="alert">無法確認目前倉庫權限，舊資料已清除。</p>
         ) : warehouses?.length === 0 ? (
-          <p>目前沒有已授權的啟用倉庫。</p>
+          <p><UiText id="copy.308d3799d812ba600cbd" fallback={"目前沒有已授權的啟用倉庫。"} /></p>
         ) : controlledWarehouseId !== undefined || warehouses?.length === 1 ? (
           <p>目前倉庫：{warehouses?.find(w => w.id === selectedId)?.name}</p>
         ) : (

@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import type { ReactNode } from "react";
 import { BRAND_ASSETS } from "@shared/brandVisuals";
 import type {
@@ -52,9 +53,7 @@ export function WarehouseCapacityCard({
       ) : (
         <>
           <p className="warehouse-overview-notice">尚未設定容量上限</p>
-          <p className="warehouse-overview-caption">
-            以下為目前可確認的在庫量。
-          </p>
+          <p className="warehouse-overview-caption"><UiText id="copy.a7a94505330831a8be44" fallback={"以下為目前可確認的在庫量。"} /></p>
           <dl className="warehouse-overview-metrics">
             <div>
               <dt>在庫包裹</dt>
@@ -94,9 +93,7 @@ export function WarehouseCapacityCard({
             </div>
           </dl>
           {data.packages === 0 ? (
-            <p className="warehouse-overview-caption">
-              目前沒有可確認的在庫包裹。
-            </p>
+            <p className="warehouse-overview-caption"><UiText id="copy.26c3adc18872edf2db2e" fallback={"目前沒有可確認的在庫包裹。"} /></p>
           ) : null}
           <div className="warehouse-overview-measurement">
             <h3>已量測原箱材積</h3>
@@ -110,9 +107,7 @@ export function WarehouseCapacityCard({
               箱尺寸不完整。
             </p>
             <p>{data.packagesWithoutBoxes} 件包裹尚無原分箱紀錄。</p>
-            <p className="warehouse-overview-caption">
-              僅加總原箱長×寬×高（公分換算），未量測箱與未建箱包裹未計入。這是部分已量測材積；不含材積重。工作狀態可重疊。
-            </p>
+            <p className="warehouse-overview-caption"><UiText id="copy.667197c8442232ae248a" fallback={"僅加總原箱長×寬×高（公分換算），未量測箱與未建箱包裹未計入。這是部分已量測材積；不含材積重。工作狀態可重疊。"} /></p>
           </div>
         </>
       )}
@@ -138,16 +133,13 @@ export function WarehouseRecentCard({
       ) : data.length === 0 ? (
         <div className="warehouse-overview-empty">
           <img src={BRAND_ASSETS.emptyParcel} alt="" loading="lazy" />
-          <p>此範圍尚無掃碼入庫紀錄。</p>
-          <p className="warehouse-overview-caption">
-            僅列入實際掃碼日誌，預報建立時間不列入。
-          </p>
+          <p><UiText id="copy.3726bcea11d38dabe2b7" fallback={"此範圍尚無掃碼入庫紀錄。"} /></p>
+          <p className="warehouse-overview-caption"><UiText id="copy.55edba80f68bbdb34fcf" fallback={"僅列入實際掃碼日誌，預報建立時間不列入。"} /></p>
         </div>
       ) : (
         <>
           <p className="warehouse-overview-caption">
-            最近 {data.length} 筆實際掃碼日誌，依入庫時間排序。
-          </p>
+            最近 {data.length}<UiText id="copy.c75aa3ca169381a791e4" fallback={"筆實際掃碼日誌，依入庫時間排序。"} /></p>
           <ol className="warehouse-overview-history">
             {data.map(row => (
               <li key={row.auditId}>

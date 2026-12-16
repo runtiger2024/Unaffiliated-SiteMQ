@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useAutomaticReconciliation } from "@/hooks/useAutomaticReconciliation";
 import { useEffect, useRef, useState } from "react";
 import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
@@ -105,9 +106,7 @@ function BankDetails({ bank }: { bank: BankInfoDTO }) {
           </div>
         ))}
       </dl>
-      <p className="text-sm leading-relaxed text-muted-foreground">
-        請依本頁款項金額全額轉帳，並將憑證提供於對應款項。上傳不代表已核款，核款結果以訂單狀態為準。
-      </p>
+      <p className="text-sm leading-relaxed text-muted-foreground"><UiText id="copy.f0da7bc8ab02196294b2" fallback={"請依本頁款項金額全額轉帳，並將憑證提供於對應款項。上傳不代表已核款，核款結果以訂單狀態為準。"} /></p>
     </section>
   );
 }
@@ -195,13 +194,11 @@ export function PaymentProof({
       <p className="mall-price text-2xl font-bold">{money(payment.amount)}</p>
       {payment.purpose === "EXTRA" && (
         <p className="text-sm text-muted-foreground">
-          配送組 {payment.groupId}・請全額補款，不分訂金／尾款。
-          補款不適用商品款付款期限，請依此筆款項狀態提供憑證。
-        </p>
+          配送組 {payment.groupId}<UiText id="copy.674be689f2145f83f16e" fallback={"・請全額補款，不分訂金／尾款。 補款不適用商品款付款期限，請依此筆款項狀態提供憑證。"} /></p>
       )}
       <PaymentProofHistory payment={payment}/>
-      {!conditionsReady && <Notice warning>請重新取得付款資料後再提交憑證。</Notice>}
-      {succeeded && <p role="status">憑證已收件，不代表已核款。</p>}
+      {!conditionsReady && <Notice warning><UiText id="copy.b50002cffbc8ce2353d3" fallback={"請重新取得付款資料後再提交憑證。"} /></Notice>}
+      {succeeded && <p role="status"><UiText id="copy.5f89105942180119e1fe" fallback={"憑證已收件，不代表已核款。"} /></p>}
       {recovered.blocked && <Notice warning>暫時無法確認憑證結果，請查看原付款紀錄，勿重複送出。</Notice>}
       {unknown && <p role="status" aria-busy={checking}>{checking ? "正在自動查核原憑證。" : "原憑證結果仍待確認；請查看原付款紀錄，勿重複送出。"}</p>}
       <Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void refresh().catch(()=>{if(isCurrentWebSession(scope))setMessage("付款紀錄暫時無法更新，請稍後只重新讀取。");});}}>查看原付款紀錄</Button>
@@ -217,9 +214,7 @@ export function PaymentProof({
         </a>
       )}
       {payment.status === "REVIEWING" && (
-        <Notice>
-          付款憑證已送出，目前等待客服核對款項，請勿重複上傳或重複轉帳。
-        </Notice>
+        <Notice><UiText id="copy.ca054784b330d6d6672a" fallback={"付款憑證已送出，目前等待客服核對款項，請勿重複上傳或重複轉帳。"} /></Notice>
       )}
       {payment.status === "APPROVED" && (
         <p className="text-sm text-muted-foreground">
@@ -283,9 +278,7 @@ export function PaymentProof({
         </form>
       )}
       {!permitted && ["PENDING", "REJECTED"].includes(payment.status) && (
-        <Notice warning>
-          此訂單目前無法提交付款憑證，如需協助請聯絡客服。
-        </Notice>
+        <Notice warning><UiText id="copy.9d3547f129816f713b2c" fallback={"此訂單目前無法提交付款憑證，如需協助請聯絡客服。"} /></Notice>
       )}
     </section>
   );
@@ -333,7 +326,7 @@ export function FulfillmentGroup({
         <Badge variant="outline">{fulfillmentLabel[group.status]}</Badge>
       </div>
       {group.progress === "MIXED" && (
-        <Notice>各品項進度不同，請以下方逐品項貨態為準。</Notice>
+        <Notice><UiText id="copy.3679a66a59aae5c0a5ab" fallback={"各品項進度不同，請以下方逐品項貨態為準。"} /></Notice>
       )}
       <p className="text-sm">
         指定倉庫：{group.warehouseSnapshot.name}（{group.warehouseSnapshot.code}
@@ -398,9 +391,7 @@ export function FulfillmentGroup({
         ))}
       </div>
       {group.deliveryMode === "WAREHOUSE" ? (
-        <Notice>
-          商品送至指定倉庫後，仍需另行安排台灣集運，運費另計。
-        </Notice>
+        <Notice><UiText id="copy.73dfa7c9123c413a42d3" fallback={"商品送至指定倉庫後，仍需另行安排台灣集運，運費另計。"} /></Notice>
       ) : (
         <>
           {group.recipientSnapshot ? (
@@ -410,7 +401,7 @@ export function FulfillmentGroup({
               <p>{group.recipientSnapshot.address}</p>
             </div>
           ) : (
-            <Notice warning>直送收件資料未提供，請聯絡客服確認。</Notice>
+            <Notice warning><UiText id="copy.1fc7f6e7a569279ab7f7" fallback={"直送收件資料未提供，請聯絡客服確認。"} /></Notice>
           )}
           <Notice warning>{extraLabel[group.extraChargeStatus]}</Notice>
           {quote ? (
@@ -442,19 +433,13 @@ export function FulfillmentGroup({
               {quote.status === "ACCEPTED" &&
                 quote.amount !== "0.00" &&
                 quote.amount !== "0" && (
-                  <p className="text-sm text-muted-foreground">
-                    請於付款區查看此配送組的補款金額並上傳全額轉帳憑證。
-                  </p>
+                  <p className="text-sm text-muted-foreground"><UiText id="copy.57121a6afabc3888fd0d" fallback={"請於付款區查看此配送組的補款金額並上傳全額轉帳憑證。"} /></p>
                 )}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              偏遠、上樓、組裝需求由客服確認，目前未確認的費用不視為零元。
-            </p>
+            <p className="text-sm text-muted-foreground"><UiText id="copy.a7f8659a2d7e12e2f6d5" fallback={"偏遠、上樓、組裝需求由客服確認，目前未確認的費用不視為零元。"} /></p>
           )}
-          <Notice>
-            直送台灣物流已包含於商品直送價，不需另建集運單支付相同運費。
-          </Notice>
+          <Notice><UiText id="copy.b2ec613f4f9620b6bc6c" fallback={"直送台灣物流已包含於商品直送價，不需另建集運單支付相同運費。"} /></Notice>
         </>
       )}
       {message && (
@@ -474,7 +459,7 @@ export function FulfillmentGroup({
         <DialogContent className="mall-theme max-h-[88dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>確認另計費用報價</DialogTitle>
-            <DialogDescription>請完整查看客服說明。若報價需另付費用，同意後仍須全額補款，並經核款通過後才會安排配送。</DialogDescription>
+            <DialogDescription><UiText id="copy.e5ba58762529118092e8" fallback={"請完整查看客服說明。若報價需另付費用，同意後仍須全額補款，並經核款通過後才會安排配送。"} /></DialogDescription>
           </DialogHeader>
           {quote && (
             <>
@@ -493,9 +478,7 @@ export function FulfillmentGroup({
               onChange={e => setAgreed(e.target.checked)}
               disabled={accept.isPending}
               className="mt-1 h-5 w-5 shrink-0 accent-primary"
-            />
-            我已閱讀並同意這份客服報價與另計服務內容。
-          </label>
+            /><UiText id="copy.b5e091fde9ee49744e1d" fallback={"我已閱讀並同意這份客服報價與另計服務內容。"} /></label>
           <DialogFooter>
             <Button
               variant="outline"
@@ -564,9 +547,7 @@ export function OrderActions({
         <h2 className="text-xl font-semibold">
           {automatic ? "取消未付款訂單" : "採購說明"}
         </h2>
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          完成核款後安排採購，請付款前確認規格及配送方式；供貨或訂單問題請聯絡客服。
-        </p>
+        <p className="text-sm leading-relaxed text-muted-foreground"><UiText id="copy.8ca94eed9deccccf298e" fallback={"完成核款後安排採購，請付款前確認規格及配送方式；供貨或訂單問題請聯絡客服。"} /></p>
         {message&&<p role="status">{message}</p>}
         {(unknown||complete)&&<Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void refresh().catch(()=>{});}}>查看原訂單</Button>}
         {automatic && !unknown && !complete && (
@@ -594,9 +575,7 @@ export function OrderActions({
         <DialogContent className="mall-theme max-h-[88dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>確認取消未付款訂單</DialogTitle>
-            <DialogDescription>
-              取消後不再保留商品數量，若要購買請重新下單。
-            </DialogDescription>
+            <DialogDescription><UiText id="copy.8978caf5ebb6413e953a" fallback={"取消後不再保留商品數量，若要購買請重新下單。"} /></DialogDescription>
           </DialogHeader>
           <Label htmlFor="action-reason">原因</Label>
           <Textarea
@@ -691,8 +670,7 @@ function OrderContent({ id }: { id: number }) {
           </div>
         </div>
         {data.expiresAt && (
-          <Notice>
-            商品款付款期限（不適用客服補款）：{dateText(data.expiresAt)}
+          <Notice><UiText id="copy.33b95b0f18b7b20803cf" fallback={"商品款付款期限（不適用客服補款）："} />{dateText(data.expiresAt)}
           </Notice>
         )}
       </section>
@@ -721,7 +699,7 @@ function OrderContent({ id }: { id: number }) {
                 ))}
               </div>
               {paymentInfo.data.payments.length === 0 && (
-                <Notice warning>目前尚無可處理款項，請聯絡客服確認。</Notice>
+                <Notice warning><UiText id="copy.49e924d0eebc553badb8" fallback={"目前尚無可處理款項，請聯絡客服確認。"} /></Notice>
               )}
             </>
           )
@@ -738,7 +716,7 @@ function OrderContent({ id }: { id: number }) {
           />
         ))}
         {data.groups.length === 0 && (
-          <Notice>目前尚無配送安排，請稍後更新訂單或聯絡客服。</Notice>
+          <Notice><UiText id="copy.dc55868dc7b596750407" fallback={"目前尚無配送安排，請稍後更新訂單或聯絡客服。"} /></Notice>
         )}
       </section>
       <div className="grid items-start gap-4 md:grid-cols-2">
@@ -759,9 +737,9 @@ function OrderContent({ id }: { id: number }) {
               </p>
             </>
           ) : data.groups.some(group => group.deliveryMode === "DIRECT_TW") ? (
-            <p>直送收件資料未提供，請聯絡客服確認。</p>
+            <p><UiText id="copy.1fc7f6e7a569279ab7f7" fallback={"直送收件資料未提供，請聯絡客服確認。"} /></p>
           ) : (
-            <p>送倉配送，無台灣收件資料；指定倉詳見各配送組。</p>
+            <p><UiText id="copy.b048909f46cc636273b3" fallback={"送倉配送，無台灣收件資料；指定倉詳見各配送組。"} /></p>
           )}
         </section>
         <section className={`${panelClass} space-y-3`}>
@@ -829,7 +807,7 @@ export default function OrderDetail() {
     <MallShell title="採購訂單詳情" back="/mall/orders">
       <MallAccountGate>
         {id === null ? (
-          <Notice warning>找不到此訂單，請返回訂單列表。</Notice>
+          <Notice warning><UiText id="copy.467401671e5e42259c72" fallback={"找不到此訂單，請返回訂單列表。"} /></Notice>
         ) : (
           <OrderContent key={id} id={id} />
         )}

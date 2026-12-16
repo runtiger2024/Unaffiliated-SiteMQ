@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
@@ -230,14 +231,12 @@ function FurnitureContent() {
                 <span className="font-mono font-semibold">¥ {serviceFee.toFixed(2)}</span>
               </div>
               <div className="border-t pt-2 flex justify-between text-base">
-                <span className="font-medium">預計支付總額 (TWD)：</span>
+                <span className="font-medium"><UiText id="copy.3694e3ee05796f752c34" fallback={"預計支付總額 (TWD)："} /></span>
                 <span className="font-mono font-bold text-primary text-lg">
                   $ {totalTWD.toLocaleString()}
                 </span>
               </div>
-              <p className="text-[11px] text-muted-foreground text-center pt-1">
-                * 實際支付總額以管理員審核結果為準
-              </p>
+              <p className="text-[11px] text-muted-foreground text-center pt-1"><UiText id="copy.c82ae0e613223f3f609f" fallback={"* 實際支付總額以管理員審核結果為準"} /></p>
             </div>
 
             {/* Image Upload */}

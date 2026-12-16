@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { UserCog, ArrowLeft } from "lucide-react";
@@ -29,8 +30,7 @@ export function ImpersonationBanner() {
     <div className="fixed top-0 left-0 right-0 z-[9999] bg-amber-500 text-amber-950 px-4 py-2 flex items-center justify-center gap-3 text-sm font-medium shadow-lg">
       <UserCog className="h-4 w-4" />
       <span>
-        您正在以 <strong>{user?.name || user?.email || "用戶"}</strong> 的身份操作（模擬登入中）
-      </span>
+        您正在以 <strong>{user?.name || user?.email || "用戶"}</strong><UiText id="copy.cefa7cdc4dc78fdf6271" fallback={"的身份操作（模擬登入中）"} /></span>
       <Button
         size="sm"
         variant="outline"

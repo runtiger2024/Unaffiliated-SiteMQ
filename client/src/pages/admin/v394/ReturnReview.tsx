@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -218,9 +219,7 @@ export function ReturnReview({
                   />
                 ))}
             </fieldset>
-            <p className="text-sm leading-6 text-muted-foreground">
-              核准申請不代表已退款。已出貨商品須實際收回，才可登記回庫。
-            </p>
+            <p className="text-sm leading-6 text-muted-foreground"><UiText id="copy.dca16016fadfd8259156" fallback={"核准申請不代表已退款。已出貨商品須實際收回，才可登記回庫。"} /></p>
             <div className="flex flex-wrap gap-3">
               <Button
                 type="submit"
@@ -274,11 +273,10 @@ export function ReturnReview({
             }}
           >
             <Info title="人工銀行退款紀錄">
-              <p>
-                請先完成銀行退款，再登記金額與交易參考。本操作不會自動從銀行退款，不可超過已核准實收{" "}
+              <p><UiText id="copy.0ce51e376640055c68f7" fallback={"請先完成銀行退款，再登記金額與交易參考。本操作不會自動從銀行退款，不可超過已核准實收"} />{" "}
                 {money(approvedPaid)}。
               </p>
-              <p>已開發票須先於商城財務入口完成整張作廢確認；折讓不代表整單作廢。不論是否勾選回庫，退款完成後原送倉包裹均不可再集運。</p>
+              <p><UiText id="copy.d7e9a3746008a6926343" fallback={"已開發票須先於商城財務入口完成整張作廢確認；折讓不代表整單作廢。不論是否勾選回庫，退款完成後原送倉包裹均不可再集運。"} /></p>
             </Info>
             <fieldset disabled={busy} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -309,10 +307,8 @@ export function ReturnReview({
                 onChange={setNote}
               />
               <div>
-                <h4 className="font-medium">本次確認回庫品項（可不選）</h4>
-                <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                  僅列未出貨或已實收退貨、且尚未釋放／回庫的品項；回庫不會重複增加庫存。
-                </p>
+                <h4 className="font-medium"><UiText id="copy.9692c05f049af0c1ba6a" fallback={"本次確認回庫品項（可不選）"} /></h4>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground"><UiText id="copy.54d3dea7305ecb128638" fallback={"僅列未出貨或已實收退貨、且尚未釋放／回庫的品項；回庫不會重複增加庫存。"} /></p>
                 {order.items
                   .filter(item => restockable.includes(item.id))
                   .map(item => (

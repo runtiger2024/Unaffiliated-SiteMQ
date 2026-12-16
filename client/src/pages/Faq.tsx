@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { trpc } from "@/lib/trpc";
@@ -29,7 +30,7 @@ export default function Faq() {
       <div className="container max-w-3xl space-y-6 py-8 sm:py-12">
         <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] px-6 py-7 text-white shadow-[0_18px_42px_rgba(49,86,211,0.22)] sm:px-8">
           <div className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/10" />
-          <div className="relative flex items-start gap-4"><div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/15"><HelpCircle className="h-7 w-7" /></div><div><p className="text-[11px] font-bold tracking-[0.16em] text-blue-100">RUN PIGGY · SUPPORT</p><h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">常見問題</h1><p className="mt-2 text-sm leading-6 text-blue-100">整理集運、費用、包裝與配送常見疑問；找不到答案時，可透過官方 LINE 聯繫客服。</p></div></div>
+          <div className="relative flex items-start gap-4"><div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/15"><HelpCircle className="h-7 w-7" /></div><div><p className="text-[11px] font-bold tracking-[0.16em] text-blue-100">RUN PIGGY · SUPPORT</p><h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">常見問題</h1><p className="mt-2 text-sm leading-6 text-blue-100"><UiText id="copy.a7a88f400093b9b7bdca" fallback={"整理集運、費用、包裝與配送常見疑問；找不到答案時，可透過官方 LINE 聯繫客服。"} /></p></div></div>
         </section>
 
         {isLoading ? (
@@ -50,7 +51,7 @@ export default function Faq() {
         ) : (
           <div className="rounded-[22px] border border-dashed border-primary/20 bg-card py-16 text-center shadow-sm">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/[0.07]"><HelpCircle className="h-8 w-8 text-primary" /></div>
-            <p className="font-bold">暫無常見問題</p><p className="mt-2 text-sm text-muted-foreground">如需協助，請透過官方 LINE 與客服聯繫。</p>
+            <p className="font-bold">暫無常見問題</p><p className="mt-2 text-sm text-muted-foreground"><UiText id="copy.4628ccb9b2e1c993489e" fallback={"如需協助，請透過官方 LINE 與客服聯繫。"} /></p>
           </div>
         )}
       </div>

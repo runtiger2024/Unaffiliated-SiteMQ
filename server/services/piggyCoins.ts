@@ -30,6 +30,8 @@ import { ENV } from "../_core/env";
 import { readCoinReferralSourcesTx } from "./piggyCoinsAdminRead";
 import { readAutomaticCoinRankingTx } from "./piggyCoins/ranking";
 import { readCoinAdminAccountsTx, readCoinAdminAccountTx, adminAdjustPiggyCoinsTx } from "./piggyCoinsAdminAdjust";
+import { isPlaceholderCoinActivity } from "../../shared/coinPromotionActivities";
+import { readCoinActivityEligibilityTx } from "./piggyCoinsActivityEligibility";
 export type PiggyCoinDb = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 async function dbRequired() {
   const db = await getDb();
@@ -68,12 +70,7 @@ export async function piggyCoinsQueryTx(
   if (name === "rules") return readPiggyCoinRulesTx(tx);
   if (name === "activities")
     return {
-      items: (await readPiggyCoinRulesTx(tx)).activities.map((a: any) => ({
-        ...a,
-        requiresAdminVerification: true,
-        issuance: "MANUAL_VERIFICATION",
-        automaticSocialMonitoring: false,
-      })),
+      items: await readCoinActivityEligibilityTx(tx, actorId),
     };
   if (name === "summary") {
     const balance = await readPiggyCoinBalanceTx(tx, actorId),
@@ -125,7 +122,21 @@ export async function piggyCoinsQueryTx(
     return r ? { state: "CONFIRMED", receipt: r.result } : { state: "UNKNOWN" };
   }
   if (name === "task" || name === "rewards" || input.type === "pending") {
-    const owner = input.admin ? sql`TRUE` : sql`user_id=${actorId}`;
+    // Defense in depth: direct service callers cannot turn an owner read into an admin queue.
+    if (input.admin !== undefined && typeof input.admin !== "boolean") return coinFail("COIN_ADMIN_QUERY_SCOPE_REQUIRED", "BAD_REQUEST");
+    if (input.admin === true) await requireFullActor(tx as any, actorId);
+    if (input.admin === true) {
+      const id = input.id ? sql`AND s.id=${input.id}::uuid` : sql``;
+      const group = input.group === "activities" ? sql`AND s.activity_id<>'ambassador_launch'` :
+        input.group === "ambassador" || input.activityId === "ambassador_launch" ? sql`AND s.activity_id='ambassador_launch'` : sql``;
+      const status = input.status ? sql`AND s.status=${input.status}` : sql``;
+      const page = input.page ?? 1, pageSize = input.pageSize ?? 100;
+      const total = Number((await tx.execute(sql`SELECT count(*)::integer AS total FROM piggy_coin_submissions s WHERE TRUE ${id} ${group} ${status}`)).rows[0].total);
+      return { items: (await tx.execute(sql`SELECT s.*,u."memberNo" AS member_no,u.name AS member_name FROM piggy_coin_submissions s LEFT JOIN users u ON u.id=s.user_id WHERE TRUE ${id} ${group} ${status} ORDER BY s.created_at DESC,s.id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`)).rows.map(r => ({
+        ...coinSubmissionDto(r), memberNo: r.member_no ?? null, memberName: r.member_name ?? null,
+      })), total, page, pageSize, hasMore: page * pageSize < total };
+    }
+    const owner = sql`user_id=${actorId}`;
     const month = input.month
       ? sql`AND to_char(created_at AT TIME ZONE 'Asia/Taipei','YYYY-MM')=${input.month}`
       : sql``;
@@ -343,6 +354,7 @@ export async function piggyCoinsMutationTx(
         if(!await dailyPolicyTx(tx)) return coinFail("COIN_DAILY_POLICY_REQUIRED");
         const policy=await readPiggyCoinRulesTx(tx);
         const activity=policy.activities.find((a:any)=>a.id===input.activityId);
+        if(isPlaceholderCoinActivity(input.activityId)) return coinFail("COIN_ACTIVITY_NOT_IMPLEMENTED");
         if(!activity?.enabled || !activity.verifiedEvent || activity.id==='ambassador_launch') return coinFail("COIN_TASK_VERIFIED_EVENT_NOT_CONFIGURED");
         await persistentActor(tx,input.userId);
         const allocation=await reserveDailyActivityTx(tx,{userId:input.userId,activityId:activity.id,commitmentKey:input.commitmentKey,basisReceiptId:input.basisReceiptId,coins:activity.coins,periods:activity.periods,activitySnapshot:activity});
@@ -375,6 +387,7 @@ export async function piggyCoinsMutationTx(
           return coinFail("COIN_ACTIVITY_IDS_UNIQUE");
         for (const a of activities) {
           if (a.id === "ambassador_launch") return coinFail("COIN_AMBASSADOR_SEPARATE_POLICY_REQUIRED");
+          if (isPlaceholderCoinActivity(a.id) && a.enabled) return coinFail("COIN_ACTIVITY_NOT_IMPLEMENTED");
           if (a.enabled && !a.verifiedEvent)
             return coinFail("COIN_VERIFIED_EVENT_REQUIRED");
           const fixed: any = {
@@ -500,6 +513,7 @@ export async function piggyCoinsMutationTx(
       }
       if (name === "submit" || name === "applyAmbassador") {
         const amb = name === "applyAmbassador";
+        if (!amb && isPlaceholderCoinActivity(input.activityId)) return coinFail("COIN_ACTIVITY_NOT_IMPLEMENTED");
         const allocated = !amb ? (await tx.execute(sql`SELECT result FROM piggy_coin_receipts WHERE actor_id=${actorId} AND request_id=${`daily:reserve:activity:${requestId}`} AND operation='daily.reserve' FOR SHARE`)).rows[0]?.result : null;
         const frozenActivity = allocated?.snapshot?.activitySnapshot;
         const rules = await readPiggyCoinRulesTx(tx);

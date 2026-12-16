@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { getWebSession, subscribeWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
 import { RecoverableSection } from "@/components/RecoverableSection";
@@ -129,10 +130,7 @@ function CartScopedContent() {
   return (
     <div className="mall-with-bottom-bar space-y-5">
       {!config.data?.enabled && <ShopUnavailable />}
-      <Notice>
-        購物車與您的會員帳號同步；登入網站或 App
-        都可接續選購。結帳時會再次確認價格與可售數量。
-      </Notice>
+      <Notice><UiText id="copy.37e45c7b3b06a0c47edd" fallback={"購物車與您的會員帳號同步；登入網站或 App 都可接續選購。結帳時會再次確認價格與可售數量。"} /></Notice>
       <ReadFreshness showReadTime={false} lastFetchedAt={cart.dataUpdatedAt ? new Date(cart.dataUpdatedAt) : null} pending={cart.isFetching} failed={!!cart.error}/>
       {cart.error && <RecoverableSection phase="refresh" hasConfirmedData={!!cart.data} failureKind={failureKind(cart.error)} onRetryRead={()=>cart.refetch()}><span/></RecoverableSection>}
       {gate.blocked && recovery}
@@ -199,9 +197,7 @@ function CartScopedContent() {
           <p className="mall-price text-2xl font-bold">
             {money(data.subtotal)}
           </p>
-          <p className="text-sm text-muted-foreground">
-            送倉後續集運另計；直送另計費用待客服確認，不計入此次商品款。
-          </p>
+          <p className="text-sm text-muted-foreground"><UiText id="copy.051d2a1dd362efe437bc" fallback={"送倉後續集運另計；直送另計費用待客服確認，不計入此次商品款。"} /></p>
           <div className="mall-cart-desktop-cta">
             {busy ||
             cart.isFetching ||

@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { FeatureHero, FeatureEmpty } from "@/components/brand/FeatureArtwork";
 import { useWACurrent } from "./v402WA/core";
 import { WAPageScope } from "./v402WA/PageScope";
@@ -9,11 +10,15 @@ import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { AdminActionBar, AdminRuleHelp, AdminWorkSections, useAdminLeaveGuard } from "@/components/admin/AdminWorkspaces";
+import { filterWarehouseRecords, initialWarehouseWork, warehouseDraftChanged, warehouseWorkEntries, type WarehouseWork } from "@/components/admin/workspace-7-warehouses";
 import { toast } from "sonner";
-import { Plus, Warehouse } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { WarehouseDTO, WarehouseSaveInput } from "@shared/warehouse";
 import { warehouseDraft, buildWarehouse, errorMessage } from "./v394/helpers";
-import { Field, Check, Loading, Failure, Info, actionClass } from "./v394/ui";
+import { Field, Loading, Failure, actionClass } from "./v394/ui";
 import { LegacyWarehouseAssignment } from "@/components/LegacyWarehouseAssignment";
 
 export default function AdminWarehouses() {
@@ -29,11 +34,16 @@ export function AdminWarehousesContent() {
   const query = trpc.warehouses.adminList.useQuery();
   const [copying, setCopying] = useState(false);
   const [editor, setEditor] = useState<WarehouseSaveInput | null>(null);
+  const [originalEditor, setOriginalEditor] = useState<WarehouseSaveInput | null>(null);
+  const [search, setSearch] = useState("");
+  const [work, setWork] = useState<WarehouseWork>(() => initialWarehouseWork(typeof window === "undefined" ? "" : window.location.search));
+  const [legacyState, setLegacyState] = useState({ dirty: false, blocked: false });
+  const [operationMessage, setOperationMessage] = useState("");
+  const [operationError, setOperationError] = useState("");
   const [confirm, setConfirm] = useState<{
     row: WarehouseDTO;
     action: "active" | "default";
   } | null>(null);
-  const [legacyOpen, setLegacyOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("legacyPackageId"));
   const refresh = async () => {
     await utils.warehouses.invalidate();
     await utils.mallAdmin.products.invalidate();
@@ -41,53 +51,61 @@ export function AdminWarehousesContent() {
   const save = trpc.warehouses.save.useMutation({
     onSuccess: async () => { if (!waCurrent()) return;
       toast.success("倉庫已儲存");
+      setOperationMessage("倉庫已儲存"); setOperationError("");
       setEditor(null);
+      setOriginalEditor(null);
       await refresh();
     },
-    onError: error => { if (waCurrent()) toast.error(warehouseUiMessage(error)); },
+    onError: error => { if (waCurrent()) { const message = warehouseUiMessage(error); setOperationError(message); toast.error(message); } },
   });
   const active = trpc.warehouses.setActive.useMutation({
     onSuccess: async () => { if (!waCurrent()) return;
       toast.success("倉庫狀態已更新");
+      setOperationMessage("倉庫狀態已更新"); setOperationError("");
       setConfirm(null);
       await refresh();
     },
-    onError: error => { if (waCurrent()) toast.error(warehouseUiMessage(error)); },
+    onError: error => { if (waCurrent()) { const message = warehouseUiMessage(error); setOperationError(message); toast.error(message); } },
   });
   const defaultMutation = trpc.warehouses.setDefault.useMutation({
     onSuccess: async () => { if (!waCurrent()) return;
       toast.success("預設倉庫已更新");
+      setOperationMessage("預設倉庫已更新"); setOperationError("");
       setConfirm(null);
       await refresh();
     },
-    onError: error => { if (waCurrent()) toast.error(warehouseUiMessage(error)); },
+    onError: error => { if (waCurrent()) { const message = warehouseUiMessage(error); setOperationError(message); toast.error(message); } },
   });
   const busy = save.isPending || active.isPending || defaultMutation.isPending;
+  const editorDirty = warehouseDraftChanged(editor, originalEditor);
+  const canLeaveWarehouse = useAdminLeaveGuard(editorDirty, busy);
+  const canLeaveLegacy = useAdminLeaveGuard(legacyState.dirty, legacyState.blocked);
+  const beginEditor = (row?: WarehouseDTO) => {
+    const draft = warehouseDraft(row);
+    setConfirm(null); setOperationError(""); setOperationMessage("");
+    setOriginalEditor(draft); setEditor(draft);
+  };
   const patch = (value: Partial<WarehouseSaveInput>) =>
     setEditor(current => (current ? { ...current, ...value } : current));
-  return (
-    <div className="feature-page space-y-6">
-      <FeatureHero title="倉庫資料" description="維護客戶寄貨使用的收件倉址。新增或設為預設只影響後續選倉，不會搬移舊包裹。">
+  const warehouseContent = <>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="min-w-0 flex-1 space-y-2 text-sm font-medium">搜尋倉庫資料
+          <Input value={search} onChange={event => setSearch(event.target.value)} placeholder="倉庫名稱、代碼、收件人、電話或地址" className="min-h-11" />
+        </label>
         <Button
           className={actionClass}
           disabled={busy || !!editor}
-          onClick={() => {
-            setConfirm(null);
-            setEditor(warehouseDraft());
-          }}
+          onClick={() => beginEditor()}
         >
           <Plus className="mr-2 h-4 w-4" />
           新增倉庫
         </Button>
-      </FeatureHero>
-      <WarehouseExceptionPanel/>
-      <Info title="操作提醒">
-        <p>
-          切換預設倉庫不會改動已成立訂單的收件地址。預設倉、仍有商品或未完成作業的倉庫不能停用。停用只是不再提供新選倉，不刪除舊紀錄、不自動改倉。
-        </p>
-      </Info>
-      <Button variant="outline" className={actionClass} onClick={() => setLegacyOpen(value => !value)} aria-expanded={legacyOpen} aria-controls="legacy-assignment">確認舊包裹所屬倉庫</Button>
-      {legacyOpen && <LegacyWarehouseAssignment warehouses={query.data ?? []} ready={!!query.data && !query.isLoading && !query.error} initialPackageId={typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("legacyPackageId") ?? ""} onRefresh={async () => { await query.refetch(); }} />}
+      </div>
+      {operationError && <p role="alert" className="break-words text-sm text-destructive">{operationError}</p>}
+      {operationMessage && <p role="status" className="text-sm">{operationMessage}</p>}
+      <AdminRuleHelp title="操作提醒">
+        <p><UiText id="copy.07789043742b51a6914c" fallback={"切換預設倉庫不會改動已成立訂單的收件地址。預設倉、仍有商品或未完成作業的倉庫不能停用。停用只是不再提供新選倉，不刪除舊紀錄、不自動改倉。"} /></p>
+      </AdminRuleHelp>
       {editor && (
         <Card className="border-primary/20">
           <CardHeader>
@@ -98,15 +116,17 @@ export function AdminWarehousesContent() {
               className="space-y-5"
               onSubmit={event => {
                 event.preventDefault();
+                if (!waCurrent() || busy) return;
                 try {
                   save.mutate(buildWarehouse(editor));
                 } catch (error) {
-                  toast.error(warehouseUiMessage(errorMessage(error)));
+                  const message = warehouseUiMessage(errorMessage(error));
+                  setOperationError(message); toast.error(message);
                 }
               }}
             >
-              <p className="text-sm leading-6">下列收件人、電話、郵遞區號與地址會提供給客戶寄貨。請填倉庫收件資料，不是會員在台灣的到府收貨地址。會員寄貨時需沿既有收件卡規則附上會員編號。</p>
-              <p className="text-sm leading-6">倉庫代碼、啟用狀態與預設選倉供後台作業使用；新增倉庫不會自動替舊件歸倉。</p>
+              <p className="text-sm leading-6"><UiText id="copy.5cc6b6b20479d3b91b5b" fallback={"下列收件人、電話、郵遞區號與地址會提供給客戶寄貨。請填倉庫收件資料，不是會員在台灣的到府收貨地址。會員寄貨時需沿既有收件卡規則附上會員編號。"} /></p>
+              <p className="text-sm leading-6"><UiText id="copy.00eb7dab28b6c2f9b200" fallback={"倉庫代碼、啟用狀態與預設選倉供後台作業使用；新增倉庫不會自動替舊件歸倉。"} /></p>
               <fieldset
                 disabled={busy}
                 className="grid min-w-0 gap-4 sm:grid-cols-2"
@@ -151,13 +171,12 @@ export function AdminWarehousesContent() {
                     onChange={address => patch({ address })}
                   />
                 </div>
-                <Check
-                  label="啟用倉庫"
-                  checked={editor.isActive ?? true}
-                  onChange={isActive => patch({ isActive })}
-                />
+                <label className="flex min-h-11 items-center gap-3 text-base">
+                  <Switch checked={editor.isActive ?? true} onCheckedChange={isActive => patch({ isActive })} />
+                  <span>啟用倉庫：{(editor.isActive ?? true) ? "已啟用" : "未啟用"}（儲存後生效）</span>
+                </label>
               </fieldset>
-              <div className="flex flex-wrap gap-3">
+              <AdminActionBar status={operationError ? <span role="alert" className="text-destructive">{operationError}</span> : editorDirty ? "本次變更尚未儲存，僅儲存目前倉庫的收件資料及啟用狀態。" : "僅儲存目前倉庫的收件資料及啟用狀態。"}>
                 <Button className={actionClass} type="submit" disabled={busy}>
                   {save.isPending ? "儲存中…" : "儲存倉庫"}
                 </Button>
@@ -166,11 +185,11 @@ export function AdminWarehousesContent() {
                   variant="outline"
                   className={actionClass}
                   disabled={busy}
-                  onClick={() => setEditor(null)}
+                  onClick={() => { if (canLeaveWarehouse()) { setEditor(null); setOriginalEditor(null); } }}
                 >
                   取消編輯
                 </Button>
-              </div>
+              </AdminActionBar>
             </form>
           </CardContent>
         </Card>
@@ -191,6 +210,7 @@ export function AdminWarehousesContent() {
                 ? "僅影響後續新作業；已成立訂單與歷史包裹不會自動改倉。"
                 : "儲存時會重新檢查作業與資料是否更新，無法停用時請依提示處理。"}
             </p>
+            {operationError && <p role="alert" className="text-sm text-destructive">{operationError}</p>}
             <div className="flex flex-wrap gap-3">
               <Button
                 className={actionClass}
@@ -208,7 +228,7 @@ export function AdminWarehousesContent() {
                       })
                 }
               >
-                確認操作
+                {confirm.action === "default" ? "確認設為預設倉庫" : confirm.row.isActive ? "確認停用倉庫" : "確認啟用倉庫"}
               </Button>
               <Button
                 className={actionClass}
@@ -232,12 +252,13 @@ export function AdminWarehousesContent() {
       ) : !query.data?.length ? (
         <Card>
           <CardContent className="p-6 text-muted-foreground">
-            <FeatureEmpty><p>尚未建立倉庫。請新增確認過的收件資訊後再安排商品。</p></FeatureEmpty>
+            <FeatureEmpty><p><UiText id="copy.c54d8b1515e35cc44652" fallback={"尚未建立倉庫。請新增確認過的收件資訊後再安排商品。"} /></p></FeatureEmpty>
           </CardContent>
         </Card>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          {query.data.map((row: WarehouseDTO) => (
+          {filterWarehouseRecords(query.data, search).length === 0 && <p className="text-sm text-muted-foreground">沒有符合搜尋條件的倉庫。</p>}
+          {filterWarehouseRecords(query.data, search).map((row: WarehouseDTO) => (
             <Card key={row.id} className="min-w-0 rounded-2xl">
               <CardHeader>
                 <div className="flex flex-wrap items-center gap-2">
@@ -270,7 +291,7 @@ export function AdminWarehousesContent() {
                     </dd>
                   </div>
                 </dl>
-                <p className="text-sm text-muted-foreground">以下複製的是完整倉庫收件資料；客戶請使用本人收件卡附上會員編號，不能用此卡代替本人收件卡。</p>
+                <p className="text-sm text-muted-foreground"><UiText id="copy.b4bc9614c8008d58a1bc" fallback={"以下複製的是完整倉庫收件資料；客戶請使用本人收件卡附上會員編號，不能用此卡代替本人收件卡。"} /></p>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" className={actionClass} disabled={busy || copying || !!editor} onClick={async () => {
                     if (!waCurrent()) return; setCopying(true);
@@ -280,10 +301,7 @@ export function AdminWarehousesContent() {
                     variant="outline"
                     className={actionClass}
                     disabled={busy || !!editor}
-                    onClick={() => {
-                      setConfirm(null);
-                      setEditor(warehouseDraft(row));
-                    }}
+                    onClick={() => beginEditor(row)}
                   >
                     編輯
                   </Button>
@@ -311,6 +329,17 @@ export function AdminWarehousesContent() {
           ))}
         </div>
       )}
+    </>;
+  return (
+    <div className="feature-page space-y-6">
+      <FeatureHero title="倉庫資料" description={<UiText id="copy.71fc3054c75fb5f6a6b1" fallback={"維護客戶寄貨使用的收件倉址。新增或設為預設只影響後續選倉，不會搬移舊包裹。"} />} />
+      <AdminWorkSections
+        label="選擇倉庫工作"
+        active={work}
+        onSelect={id => setWork(id as WarehouseWork)}
+        beforeSelect={(_next, current) => current === "warehouses" ? canLeaveWarehouse() : current === "legacy" ? canLeaveLegacy() : true}
+        sections={warehouseWorkEntries.map(entry => ({ ...entry, content: entry.id === "warehouses" ? warehouseContent : entry.id === "exceptions" ? <WarehouseExceptionPanel /> : <LegacyWarehouseAssignment warehouses={query.data ?? []} ready={!!query.data && !query.isLoading && !query.error} initialPackageId={typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("legacyPackageId") ?? ""} onLeaveStateChange={setLegacyState} onRefresh={async () => { await query.refetch(); }} /> }))}
+      />
     </div>
   );
 }

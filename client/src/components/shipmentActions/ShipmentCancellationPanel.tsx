@@ -1,3 +1,5 @@
+import { useShipmentWorkspaceState } from "@/components/admin/workspace-3-shipment";
+import { UiText } from "@/components/UiText";
 import { CancellationReviewCard } from "./AdminCancellationWorkspace";
 import { AdminShipmentRefundPanel } from "./AdminShipmentRefundPanel";
 import { cancellationDisplayLabels } from "@shared/shipmentCancellationDisplay";
@@ -45,7 +47,7 @@ export function CancellationStatus({ value, refundLabel }: { value: Cancellation
   return (
     <div className="space-y-2" aria-live="polite">
       <p className="font-semibold">{cancellationStateLabel[value.state]}</p>
-      {value.state === "PENDING_REVIEW" && <p>取消申請待審核；尚未完成取消。</p>}
+      {value.state === "PENDING_REVIEW" && <p><UiText id="copy.45c2a3ef09b9bf169a28" fallback={"取消申請待審核；尚未完成取消。"} /></p>}
       {value.state === "VOID_PENDING" && <p>原發票作廢結果待確認；尚未完成取消。</p>}
       <p>
         原付款：{value.paid ? "已付款（取消不抹除原付款）" : "依原付款紀錄核對"}
@@ -63,6 +65,16 @@ export function CancellationStatus({ value, refundLabel }: { value: Cancellation
       {value.blockReason && <p>{value.blockReason}</p>}
     </div>
   );
+}
+function RetainedAdminRefund({ shipmentId, onChanged }: { shipmentId: number; onChanged?: () => void }) {
+  const [dirty, setDirty] = useState(false), [blocked, setBlocked] = useState(false);
+  const scope = useSyncExternalStore(subscribeWebSession, getWebSession, getWebSession);
+  useShipmentWorkspaceState(`refund-${shipmentId}`, dirty, blocked);
+  useEffect(() => {
+    const read = () => { try { setBlocked(!!readActionKey(actionStorageKey("admin-refund", scope.accountId!, shipmentId))); } catch { setBlocked(true); } };
+    read(); const timer = window.setInterval(read, 150); return () => window.clearInterval(timer);
+  }, [scope.accountId, scope.epoch, shipmentId]);
+  return <div onChangeCapture={() => setDirty(true)}><AdminShipmentRefundPanel shipmentId={shipmentId} onChanged={() => { setDirty(false); onChanged?.(); }} /></div>;
 }
 type Props = {
   shipmentId: number;
@@ -97,7 +109,7 @@ export function ShipmentCancellationPanel(props: Props) {
       api={api}
       reviewAPI={props.admin ? { ...api, queue: input => utils.client.admin.shipments.cancellationQueue.query(input), review: input => utils.client.admin.shipments.reviewCancellation.mutate(input) } : undefined}
     />
-    {props.admin && <AdminShipmentRefundPanel key={`refund:${scope.accountId}:${scope.epoch}:${props.shipmentId}`} shipmentId={props.shipmentId} onChanged={props.onChanged}/>}
+    {props.admin && <RetainedAdminRefund key={`refund:${scope.accountId}:${scope.epoch}:${props.shipmentId}`} shipmentId={props.shipmentId} onChanged={props.onChanged}/>}
     </>
   );
 }
@@ -124,6 +136,7 @@ export function ShipmentCancellationContent(
   const [reason, setReason] = useState(""),
     [confirming, setConfirming] = useState(false),
     [error, setError] = useState("");
+  useShipmentWorkspaceState(`cancel-request-${id}`, !!reason, busy || unknown || storageBlocked);
   const current = () => alive.current && isCurrentWebSession(scope);
   const accept = (value: CancellationView, fromRequest = false) => {
     if (!current() || value.shipmentId !== id) return false;
@@ -143,6 +156,7 @@ export function ShipmentCancellationContent(
       value.requestKey === requestIdentity.current &&
       ["CANCELLED", "REJECTED"].includes(value.state);
     if (fromRequest || (originalKey.current && terminalOriginal)) {
+      setReason("");
       if (clearActionKey(storageKey)) {
         clearActionKey(`${storageKey}:request`);
         originalKey.current = null;
@@ -317,7 +331,7 @@ export function ShipmentCancellationContent(
             onChange={e => setReason(e.target.value)}
             className="min-h-24"
           />
-          <div className="flex flex-wrap gap-2">
+          <div className="sticky bottom-0 z-10 flex flex-wrap gap-2 rounded-lg border bg-background p-3">
             <Button
               variant="destructive"
               className={actionButtonClass}

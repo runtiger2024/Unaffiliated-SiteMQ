@@ -26,13 +26,14 @@ export const ADMIN_NAV_ALIASES: Readonly<Record<string, string>> = {
 };
 export function adminNavigationMatches(item: { label: string; path: string }, query: string): boolean {
   const terms = query.trim().toLocaleLowerCase('zh-TW').split(/\s+/).filter(Boolean);
-  const haystack = `${item.label} ${item.path} ${ADMIN_NAV_ALIASES[item.path] ?? ''} ${adminPolicySearchTerms(item.path)}`.toLocaleLowerCase('zh-TW');
+  const base = item.path.split('#')[0];
+  const haystack = `${item.label} ${item.path} ${ADMIN_NAV_ALIASES[base] ?? ''} ${adminPolicySearchTerms(base)}`.toLocaleLowerCase('zh-TW');
   return terms.every(term => haystack.includes(term));
 }
 /** Receives already-authorized entries only. Never joins permissions or revives archives. */
 export function groupAdminNavigation<T extends { path: string }>(items: readonly T[]) {
   const registered = new Set<string>(ADMIN_MENU_GROUPS.flatMap(group => [...group.paths]));
   return ADMIN_MENU_GROUPS.map(group => ({ ...group, items: items.filter(item =>
-    (group.paths as readonly string[]).includes(item.path) || group.id === 'system' && !registered.has(item.path)
+    (group.paths as readonly string[]).includes(item.path.split('#')[0]) || group.id === 'system' && !registered.has(item.path.split('#')[0])
   ) }));
 }

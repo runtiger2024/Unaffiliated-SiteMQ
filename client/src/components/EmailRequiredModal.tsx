@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -71,9 +72,7 @@ export function EmailRequiredModal() {
             </div>
             <DialogTitle className="text-xl">請設定您的 Email</DialogTitle>
           </div>
-          <DialogDescription className="text-base text-foreground/80">
-            您使用 LINE 帳號登入，請設定 Email 以完成帳號設定。
-          </DialogDescription>
+          <DialogDescription className="text-base text-foreground/80"><UiText id="copy.7a76a4e7208b6880af5e" fallback={"您使用 LINE 帳號登入，請設定 Email 以完成帳號設定。"} /></DialogDescription>
         </DialogHeader>
 
         {/* 說明區塊 */}
@@ -85,14 +84,14 @@ export function EmailRequiredModal() {
                 <Receipt className="w-4 h-4 text-primary mt-0.5 shrink-0" />
                 <div>
                   <p className="text-sm font-medium">電子發票寄送</p>
-                  <p className="text-xs text-muted-foreground">集運完成後，發票將寄送至此 Email，請務必填寫正確。</p>
+                  <p className="text-xs text-muted-foreground"><UiText id="copy.80151953084380b6b1e7" fallback={"集運完成後，發票將寄送至此 Email，請務必填寫正確。"} /></p>
                 </div>
               </div>
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-primary mt-0.5 shrink-0" />
                 <div>
                   <p className="text-sm font-medium">重要通知接收</p>
-                  <p className="text-xs text-muted-foreground">包裹狀態更新、帳單通知等重要訊息將透過 Email 告知。</p>
+                  <p className="text-xs text-muted-foreground"><UiText id="copy.a9b5f07a63d97e382b9a" fallback={"包裹狀態更新、帳單通知等重要訊息將透過 Email 告知。"} /></p>
                 </div>
               </div>
             </div>
@@ -145,8 +144,7 @@ export function EmailRequiredModal() {
                 <div>
                   <p className="text-sm font-medium text-blue-700 dark:text-blue-400">驗證信已寄出</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    驗證信已寄送至 <strong>{email}</strong>，請點擊信中連結完成驗證（24 小時內有效）。
-                  </p>
+                    驗證信已寄送至 <strong>{email}</strong><UiText id="copy.4f0db323afd1b5508355" fallback={"，請點擊信中連結完成驗證（24 小時內有效）。"} /></p>
                 </div>
               </div>
             )}

@@ -1,6 +1,7 @@
+vi.mock("../client/src/components/UiText", () => ({ UiText: ({ fallback }: { fallback: string }) => fallback }));
 import React, { act } from 'react';
 import { createRequire } from 'node:module';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { observable } from '@trpc/server/observable';
 import { TRPCClientError } from '@trpc/client';

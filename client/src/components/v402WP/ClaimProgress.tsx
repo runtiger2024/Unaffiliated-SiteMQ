@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { claimProgress, type SupplementPackage } from "@/lib/v402WP/controller";
 const date = (value: string | Date | null | undefined) =>
   value && Number.isFinite(new Date(value).getTime())
@@ -14,8 +15,8 @@ export function ClaimProgress({ pkg }: { pkg: SupplementPackage }) {
       <p className="font-semibold">{state}</p>
       <p>送審時間：{date(pkg.claimInfoSubmittedAt)}</p>
       <p>審核時間：{date(pkg.claimInfoReviewedAt)}</p>
-      {pkg.status === "PENDING_INFO" && <p>請先補充商品資訊並送審；審核通過前不可付款或打包集運。</p>}
-      {pkg.status === "PENDING_REVIEW" && <p>資料已送審；審核通過前不可付款或打包集運。</p>}
+      {pkg.status === "PENDING_INFO" && <p><UiText id="copy.ad790d4a79be87b3b577" fallback={"請先補充商品資訊並送審；審核通過前不可付款或打包集運。"} /></p>}
+      {pkg.status === "PENDING_REVIEW" && <p><UiText id="copy.cbfd61c42466fd101edf" fallback={"資料已送審；審核通過前不可付款或打包集運。"} /></p>}
       {pkg.status === "PENDING_INFO" &&
         pkg.claimReviewStatus === "rejected" && (
           <p>
@@ -24,7 +25,7 @@ export function ClaimProgress({ pkg }: { pkg: SupplementPackage }) {
               "請補充資料；詳細原因請聯絡客服。"}
           </p>
         )}
-      <p>以目前狀態為準；尚未確認的審核時間不作承諾。</p>
+      <p><UiText id="copy.56efee6cd931b2750c67" fallback={"以目前狀態為準；尚未確認的審核時間不作承諾。"} /></p>
     </section>
   );
 }

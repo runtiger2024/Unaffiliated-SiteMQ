@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -75,7 +76,7 @@ function AppDownloadDialog({ open, onOpenChange ,}: { open: boolean; onOpenChang
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Download className="h-5 w-5 text-primary" />下載小跑豬 App</DialogTitle>
-          <DialogDescription>選擇您的手機系統前往正式下載頁面；下載後可使用帳號管理包裹、集運與通知。</DialogDescription>
+          <DialogDescription><UiText id="copy.f9fb84043a0cf626028d" fallback={"選擇您的手機系統前往正式下載頁面；下載後可使用帳號管理包裹、集運與通知。"} /></DialogDescription>
         </DialogHeader>
         <div className="grid gap-2 pt-1">
           <a href={IOS_APP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-sm font-bold transition-colors hover:border-primary/40 hover:bg-primary/5" data-testid="navbar-download-ios-app">
@@ -213,9 +214,7 @@ function LoginDialog({ open, onClose ,}: { open: boolean; onClose: () => void ;}
         </DialogHeader>
 
         {mode === "login" && (
-          <p className="rounded-lg bg-blue-50 px-3 py-2 text-center text-xs leading-5 text-blue-900">
-            這裡只適用於已設定登入 Email 與密碼的會員。原本使用 LINE、Apple 或 Google 且未設定密碼，請沿用原登入方式；發票寄送 Email 不會自動成為登入帳號。
-          </p>
+          <p className="rounded-lg bg-blue-50 px-3 py-2 text-center text-xs leading-5 text-blue-900"><UiText id="copy.198109f3209723b7cf24" fallback={"這裡只適用於已設定登入 Email 與密碼的會員。原本使用 LINE、Apple 或 Google 且未設定密碼，請沿用原登入方式；發票寄送 Email 不會自動成為登入帳號。"} /></p>
         )}
 
         <div className="space-y-3 py-2">
@@ -372,9 +371,7 @@ function LoginDialog({ open, onClose ,}: { open: boolean; onClose: () => void ;}
             </Button>
           ) : lineLoginData?.configured === false ? null : (
             <Button variant="outline" className="w-full h-11 gap-3" disabled>
-              <LINE_ICON />
-              LINE 帳號登入（設定中）
-            </Button>
+              <LINE_ICON /><UiText id="copy.5673e18e10e9fde7d0d7" fallback={"LINE 帳號登入（設定中）"} /></Button>
           )}
         </div>
       </DialogContent>
@@ -485,14 +482,14 @@ export function RateTable({ categories, categoryOrder, seaRules, minimumCharge, 
       return (<article key={key} className="rounded-xl border p-4" style={{ background: tone.background, borderColor: tone.border, color: tone.text }}>
         <BillingCategoryContent categoryKey={key} category={cat} />
         {express ? (rules ? (<>
-          <div className="mt-3 space-y-2 text-sm leading-6"><p className="font-bold">公斤單價 NT$ {display(cat.weightRate)}/kg，材積重與實重取較高者。</p><p>最後外箱體積 cm³ ÷ {display(rules.volumeDivisor)}換算材積重 kg；每個打包外箱的實重上限{" "}
+          <div className="mt-3 space-y-2 text-sm leading-6"><p className="font-bold">公斤單價 NT$ {display(cat.weightRate)}<UiText id="copy.39e6a0d22628d42ace43" fallback={"/kg，材積重與實重取較高者。"} /></p><p><UiText id="copy.c912b1967e1b0b39dc25" fallback={"最後外箱體積 cm³ ÷ "} />{display(rules.volumeDivisor)}<UiText id="copy.241b432e886114cbaf7a" fallback={"換算材積重 kg；每個打包外箱的實重上限"} />{" "}
                             {display(rules.maxPackedWeight)} kg。</p><p>實重低於 {display(rules.minWeightForFreeDelivery)}{" "} kg 加 NT$ {display(rules.underweightDeliveryFee)}；海快整筆低消 NT$ {display(minimumCharge)}。</p></div>
-          <details className="mt-3"><summary className="flex min-h-12 cursor-pointer items-center font-bold text-primary">查看完整規則</summary><div className="space-y-2 text-sm leading-6">{seaExpressRuleLines(rules, cat.weightRate).map(line => (<p key={line}>{line}</p>))}<p>{seaRateDisplay({ pricingMode: "sea_express", category: cat, rules: rules, minimumCharge ,}).summary}</p><p>海快整筆最低運費：NT$ {display(minimumCharge)}，不套家具低消。</p></div></details>
+          <details className="mt-3"><summary className="flex min-h-12 cursor-pointer items-center font-bold text-primary">查看完整規則</summary><div className="space-y-2 text-sm leading-6">{seaExpressRuleLines(rules, cat.weightRate).map(line => (<p key={line}>{line}</p>))}<p>{seaRateDisplay({ pricingMode: "sea_express", category: cat, rules: rules, minimumCharge ,}).summary}</p><p><UiText id="copy.0610819b4b456d812247" fallback={"海快整筆最低運費：NT$ "} />{display(minimumCharge)}，不套家具低消。</p></div></details>
         </> ): (<p className="mt-3 text-sm text-muted-foreground">{seaRules.enabled !== true ? "海快方案暫未開放，請聯絡客服確認。" : "費率規則待確認，請聯絡客服。"}</p> )
                   ): null}
       </article>);
-    })}</div><details><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">查看家具海運計費說明</summary><div className="space-y-2 text-sm leading-6 text-muted-foreground"><p>家具按各分箱比較重量費與材積費，取較高者計費。</p><p>材積（材）＝長 × 寬 × 高（cm）÷ {" "}
-                {display(constants?.VOLUME_DIVISOR)}；1 CBM ＝ {" "}{display(constants?.CBM_TO_CAI_FACTOR)} 材。</p><p>家具整筆最低運費 NT$ {display(constants?.MINIMUM_CHARGE)}；超長費及超重費各僅收取一次，詳細級距以試算明細為準。</p></div></details></div>)}
+    })}</div><details><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">查看家具海運計費說明</summary><div className="space-y-2 text-sm leading-6 text-muted-foreground"><p><UiText id="copy.31bf461f34696e976a7b" fallback={"家具按各分箱比較重量費與材積費，取較高者計費。"} /></p><p><UiText id="copy.4b4d5f5e3d1476b8b002" fallback={"材積（材）＝長 × 寬 × 高（cm）÷ "} />{" "}
+                {display(constants?.VOLUME_DIVISOR)}；1 CBM ＝ {" "}{display(constants?.CBM_TO_CAI_FACTOR)} 材。</p><p><UiText id="copy.ed795d9c7b53e9604f85" fallback={"家具整筆最低運費 NT$ "} />{display(constants?.MINIMUM_CHARGE)}<UiText id="copy.e904393066198f9b68e8" fallback={"；超長費及超重費各僅收取一次，詳細級距以試算明細為準。"} /></p></div></details></div>)}
   </section>);
 }
 
@@ -689,7 +686,7 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>分享試算結果</DialogTitle>
-            <DialogDescription>選擇分享方式，將試算結果傳送給朋友或客戶</DialogDescription>
+            <DialogDescription><UiText id="copy.651ca3b9e64e6e3a67f7" fallback={"選擇分享方式，將試算結果傳送給朋友或客戶"} /></DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="bg-muted/50 rounded-lg p-3 text-xs font-mono max-h-48 overflow-y-auto whitespace-pre-wrap">
@@ -778,7 +775,7 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
 
                 {/* Two pricing methods comparison */}
                 <div className="text-sm space-y-1 pt-1 border-t leading-6">
-                  <div className="text-muted-foreground">兩種計費方式比較（取較高者）：</div>
+                  <div className="text-muted-foreground"><UiText id="copy.cedd8c53092e3a7419f9" fallback={"兩種計費方式比較（取較高者）："} /></div>
                   <div className={`rounded px-2 py-1 flex flex-wrap justify-between gap-x-3 ${isVolWin ? "bg-primary/10 font-semibold" : "bg-background"}`}>
                     <span>材積費：{item.totalVolume} 材 x ${volRate}/材</span>
                     <span>= ${item.itemVolumeCost?.toLocaleString()} {" "}
@@ -803,13 +800,11 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
 
               {item.hasOversizedItem && (
                 <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5" /> {" "}此商品尺寸達超長門檻，整單將依全單最長邊採最高級距加收一次
-                </div>
+                  <AlertTriangle className="h-3.5 w-3.5" /> {" "}<UiText id="copy.7a505589ba3d3deb0a69" fallback={"此商品尺寸達超長門檻，整單將依全單最長邊採最高級距加收一次"} /></div>
               )}
               {item.isOverweight && (
                 <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品單件超重（≥ {" "}{result.overweightLimit}kg），整單將加收超重費
-                </div>
+                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品單件超重（≥ {" "}{result.overweightLimit}<UiText id="copy.ca9a0a735ed46d5562f5" fallback={"kg），整單將加收超重費"} /></div>
               )}
             </CardContent>
           </Card>
@@ -869,7 +864,7 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
             )}
             {result.totalOversizedFee > 0 && (
               <div className="flex justify-between text-red-600 bg-red-50 dark:bg-red-950/30 rounded px-2 py-1">
-                <span>超長／超材尺寸費（最長邊 ≥ {" "}{result.oversizedTier?.threshold ?? result.oversizedLimit}cm，整單收一次）</span>
+                <span><UiText id="copy.ffe2b6c49725a432dc29" fallback={"超長／超材尺寸費（最長邊 ≥ "} />{" "}{result.oversizedTier?.threshold ?? result.oversizedLimit}cm，整單收一次）</span>
                 <span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
               </div>
             )}
@@ -899,9 +894,7 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
           </div>
           <p className="text-sm leading-6 text-muted-foreground">{customerFeeSummary?.notice || "僅供預估，正式費用依實際核對結果。"}</p>
           {result.hasAnyOverweightItem && (
-            <div className="bg-destructive/10 border border-destructive/30 text-destructive text-xs rounded-md p-3 text-center font-semibold">
-              ⚠️ 該貨物超重（單件 ≥ {result.overweightLimit}kg），請客戶於台灣端自行安排堆高機。
-            </div>
+            <div className="bg-destructive/10 border border-destructive/30 text-destructive text-xs rounded-md p-3 text-center font-semibold"><UiText id="copy.1dfb74b6e832fdbf86c8" fallback={"⚠️ 該貨物超重（單件 ≥ "} />{result.overweightLimit}<UiText id="copy.e1f6c6421cbc8c1a1a03" fallback={"kg），請客戶於台灣端自行安排堆高機。"} /></div>
           )}
 
           {/* Forecast + Share Action Buttons */}
@@ -921,8 +914,7 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
               <Share2 className="h-4 w-4" /> 分享試算結果
             </Button>
           </div>
-          <p className="text-[11px] text-muted-foreground text-center">
-            點擊「前往包裹預報」，選擇倉庫並補上商品照片後再送出{!isAuthenticated && "（需先登入會員）"}
+          <p className="text-[11px] text-muted-foreground text-center"><UiText id="copy.0d5ec23bf7dcff5fdd5a" fallback={"點擊「前往包裹預報」，選擇倉庫並補上商品照片後再送出"} />{!isAuthenticated && "（需先登入會員）"}
           </p>
         </CardContent>
       </Card>
@@ -1108,12 +1100,12 @@ export default function Home() {
       <LoginDialog open={showHomeLogin} onClose={() => setShowHomeLogin(false)} />
       <div className="container max-w-5xl py-5 space-y-4 pb-24">
         <section className="flex items-center justify-between gap-4 overflow-hidden rounded-2xl border p-4 sm:px-6" style={{ background: BRAND_PALETTE.creamSoft, borderColor: BRAND_PALETTE.border ,}}>
-          <div className="min-w-0"><p className="text-xs font-bold tracking-widest" style={{ color: BRAND_PALETTE.blue }}>RUN PIGGY</p><h1 className="mt-1 text-xl font-black sm:text-2xl" style={{ color: BRAND_PALETTE.ink }}>從包裹到集運，輕鬆安排</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{isAuthenticated && user?.name ? `${user.name}，您好。` : "歡迎來到小跑豬。"}預報、查件與運費試算，一站掌握。</p></div>
+          <div className="min-w-0"><p className="text-xs font-bold tracking-widest" style={{ color: BRAND_PALETTE.blue }}>RUN PIGGY</p><h1 className="mt-1 text-xl font-black sm:text-2xl" style={{ color: BRAND_PALETTE.ink }}>從包裹到集運，輕鬆安排</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{isAuthenticated && user?.name ? `${user.name}，您好。` : "歡迎來到小跑豬。"}<UiText id="copy.6ec5458a0784c485cdca" fallback={"預報、查件與運費試算，一站掌握。"} /></p></div>
           <img src={BRAND_ASSETS.homeHero} alt="" className="h-24 w-28 shrink-0 rounded-xl object-cover sm:h-28 sm:w-44" onError={event => { event.currentTarget.style.display = "none"; }} />
         </section>
         <HomeEntryPreferences>{preferredEntry => (<HomeServiceHub preferredEntry={preferredEntry} mallEnabled={mallConfig?.enabled === true} onMemberAction={memberAction} onCalculate={() => document.getElementById("home-calculator")?.scrollIntoView({ behavior: "smooth", block: "start" })} onMall={openHomeMall} />)}</HomeEntryPreferences>
         <HomeMemberPanel accountId={isAuthenticated && typeof user?.id === "number" ? user.id : null} onNavigate={memberAction} />
-        {!authLoading && !isAuthenticated && (<section aria-label="訪客建議下一步" className="rounded-xl border p-4"><p>先了解收費與服務，再登入管理包裹。</p><Button onClick={() => document.getElementById("home-calculator")?.scrollIntoView({ behavior: "smooth" })}>查看運費試算</Button></section>)}
+        {!authLoading && !isAuthenticated && (<section aria-label="訪客建議下一步" className="rounded-xl border p-4"><p><UiText id="copy.d321438f9ee04e8b996e" fallback={"先了解收費與服務，再登入管理包裹。"} /></p><Button onClick={() => document.getElementById("home-calculator")?.scrollIntoView({ behavior: "smooth" })}>查看運費試算</Button></section>)}
         {isAuthenticated && user?.id === homeScope.accountId && (<MemberOnboardingEntry />)}
         {/* Calculator Section */}
         <Card id="home-calculator" className="scroll-mt-20 overflow-hidden border-primary/20 shadow-[0_12px_32px_rgba(32,62,170,0.08)]">
@@ -1133,7 +1125,7 @@ export default function Home() {
             <details className="rounded-xl border p-3"><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">尺寸測量教學
               </summary><MeasurementGuide kind={usesFinalPacking ? "sea" : "furniture"} /></details>
             {/* Item List */}
-            {usesFinalPacking && (<p className="rounded-xl bg-muted/40 p-3 text-sm leading-6">海快只填來源商品與重量，不需填最後外箱。運費待倉庫打包實測報價；本人接受最新版本後才產生待付款，待量測不是零元。</p>)}
+            {usesFinalPacking && (<p className="rounded-xl bg-muted/40 p-3 text-sm leading-6"><UiText id="copy.678501de0af020568447" fallback={"海快只填來源商品與重量，不需填最後外箱。運費待倉庫打包實測報價；本人接受最新版本後才產生待付款，待量測不是零元。"} /></p>)}
             <div className="space-y-3">
               {items.map((item, i) => (
                 <ItemInput
@@ -1156,7 +1148,7 @@ export default function Home() {
               <Label htmlFor="home-delivery-address" className="text-base flex items-center gap-1.5 mb-2">
                 <MapPin className="h-4 w-4 text-primary" />
                 台灣派送地址 <span className="text-destructive">*</span>
-                <span className="text-xs text-muted-foreground font-normal ml-1">（系統自動判別偏遠地區）</span>
+                <span className="text-xs text-muted-foreground font-normal ml-1"><UiText id="copy.cca1698ee74e0a2fa021" fallback={"（系統自動判別偏遠地區）"} /></span>
               </Label>
               <div className="relative">
                 <Input
@@ -1228,7 +1220,7 @@ export default function Home() {
           )}
         {/* Warehouse Card */}
         {configLoading ? (
-          <Card className="overflow-hidden border-primary/15 shadow-sm"><CardContent className="space-y-4 p-5"><div className="flex items-center gap-3"><div className="h-10 w-10 animate-pulse rounded-xl bg-primary/10" /><div className="flex-1 space-y-2"><div className="h-3 w-28 animate-pulse rounded bg-primary/10" /><div className="h-2.5 w-44 animate-pulse rounded bg-muted" /></div></div><div className="grid grid-cols-2 gap-2"><div className="h-12 animate-pulse rounded-xl bg-muted/70" /><div className="h-12 animate-pulse rounded-xl bg-muted/70" /></div><p className="text-center text-xs font-medium text-muted-foreground">正在同步倉庫與費率資訊…</p></CardContent></Card>
+          <Card className="overflow-hidden border-primary/15 shadow-sm"><CardContent className="space-y-4 p-5"><div className="flex items-center gap-3"><div className="h-10 w-10 animate-pulse rounded-xl bg-primary/10" /><div className="flex-1 space-y-2"><div className="h-3 w-28 animate-pulse rounded bg-primary/10" /><div className="h-2.5 w-44 animate-pulse rounded bg-muted" /></div></div><div className="grid grid-cols-2 gap-2"><div className="h-12 animate-pulse rounded-xl bg-muted/70" /><div className="h-12 animate-pulse rounded-xl bg-muted/70" /></div><p className="text-center text-xs font-medium text-muted-foreground"><UiText id="copy.1783540449d53614fdd1" fallback={"正在同步倉庫與費率資訊…"} /></p></CardContent></Card>
         ) : (
           <details className="rounded-2xl border bg-white p-4"><summary className="flex min-h-12 cursor-pointer items-center gap-2 font-bold"><Warehouse className="h-5 w-5 text-primary" />倉庫收件資訊</summary><MemberWarehouseShareCard memberNo={user?.memberNo} memberReady={isAuthenticated && user?.id === homeScope.accountId} /></details>
         )}
@@ -1236,19 +1228,19 @@ export default function Home() {
         {/* Rate Table */}
         {Object.keys(categories).length > 0 && (<RateTable categories={categories} categoryOrder={categoryOrder} seaRules={config?.rates.seaExpress ?? {}} minimumCharge={config?.rates.seaExpress?.minimumCharge} constants={config?.rates.constants} />)}
 
-        <details className="rounded-2xl border bg-white p-4"><summary className="flex min-h-12 cursor-pointer items-center font-bold">下載 App 與服務說明</summary><section aria-labelledby="app-download-title" className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] p-5 text-white shadow-[0_14px_36px_rgba(32,62,170,0.2)] sm:p-6">
+        <details className="rounded-2xl border bg-white p-4"><summary className="flex min-h-12 cursor-pointer items-center font-bold"><UiText id="copy.638ebea425de38671534" fallback={"下載 App 與服務說明"} /></summary><section aria-labelledby="app-download-title" className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] p-5 text-white shadow-[0_14px_36px_rgba(32,62,170,0.2)] sm:p-6">
           <div className="pointer-events-none absolute -right-8 top-1/2 h-36 w-36 -translate-y-1/2 rounded-full border border-white/15" />
           <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="max-w-lg">
               <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-[0.16em] text-blue-100"><Download className="h-4 w-4" />RUN PIGGY APP</div>
-              <h2 id="app-download-title" className="text-xl font-black tracking-tight">下載小跑豬 App，隨時掌握包裹進度</h2>
-              <p className="mt-2 text-sm leading-6 text-blue-100">使用 App 可管理預報包裹、集運單與物流通知；網頁與 App 使用同一個帳號管理包裹。</p>
+              <h2 id="app-download-title" className="text-xl font-black tracking-tight"><UiText id="copy.12d725698f1b478b6104" fallback={"下載小跑豬 App，隨時掌握包裹進度"} /></h2>
+              <p className="mt-2 text-sm leading-6 text-blue-100"><UiText id="copy.b84154e22cc4419959ad" fallback={"使用 App 可管理預報包裹、集運單與物流通知；網頁與 App 使用同一個帳號管理包裹。"} /></p>
             </div>
             <AppDownloadLinks />
           </div>
         </section></details>
 
-        <details className="rounded-2xl border bg-white p-4"><summary className="flex min-h-12 cursor-pointer items-center font-bold">服務說明與條文</summary><p className="mt-2 text-sm leading-6 text-muted-foreground">運費試算為預估，實際費用以倉庫量測與打包後核對為準。特殊派送、上樓與組裝請先聯絡客服確認。</p><button type="button" className="min-h-12 text-sm font-bold text-primary" onClick={() => setLocation("/about")}>查看關於我們與服務資訊</button></details>
+        <details className="rounded-2xl border bg-white p-4"><summary className="flex min-h-12 cursor-pointer items-center font-bold">服務說明與條文</summary><p className="mt-2 text-sm leading-6 text-muted-foreground"><UiText id="copy.f29b6506f7285838c865" fallback={"運費試算為預估，實際費用以倉庫量測與打包後核對為準。特殊派送、上樓與組裝請先聯絡客服確認。"} /></p><button type="button" className="min-h-12 text-sm font-bold text-primary" onClick={() => setLocation("/about")}>查看關於我們與服務資訊</button></details>
       </div>
 
       {/* Footer */}
@@ -1263,7 +1255,7 @@ export default function Home() {
             <a href="mailto:2runtigers@gmail.com" className="hover:text-foreground transition-colors">{t("Email")}</a>
             <button onClick={() => setLocation("/about")} className="hover:text-foreground transition-colors">{t("關於我們")}</button>
           </div>
-          <p className="text-[11px] text-muted-foreground/60">&copy; {new Date().getFullYear()} 兩隻老虎國際貿易有限公司</p>
+          <p className="text-[11px] text-muted-foreground/60">&copy; {new Date().getFullYear()}<UiText id="copy.42f06fc58c0cbdfcf0f4" fallback={"兩隻老虎國際貿易有限公司"} /></p>
         </div>
       </footer>
     </div>

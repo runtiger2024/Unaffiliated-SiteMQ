@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './ui/dialog';
@@ -28,17 +29,17 @@ function SupportSummaryForm({ screenLabel, triggerClassName }: SupportSummaryPro
     finally { lock.current = false; if (alive.current && isCurrentWebSession(expected) && turn === generation.current) setBusy(false); }
   };
   return <Dialog open={open} onOpenChange={close}><DialogTrigger asChild><Button variant="outline" className={triggerClassName}>整理問題摘要</Button></DialogTrigger>
-    {open && <DialogContent className="max-h-[90dvh] overflow-y-auto text-sm leading-6"><DialogTitle>整理客服問題摘要</DialogTitle><DialogDescription>可直接使用原 LINE 客服，不必填寫摘要。摘要僅在目前畫面保留，不會自動傳送。</DialogDescription>
-      <p>請勿填寫密碼、驗證碼、銀行帳號、轉帳憑證、地址電話或其他個資。僅填寫您自己的案件編號。</p>
+    {open && <DialogContent className="max-h-[90dvh] overflow-y-auto text-sm leading-6"><DialogTitle>整理客服問題摘要</DialogTitle><DialogDescription><UiText id="copy.cedc4baf09f79396cee1" fallback={"可直接使用原 LINE 客服，不必填寫摘要。摘要僅在目前畫面保留，不會自動傳送。"} /></DialogDescription>
+      <p><UiText id="copy.cf9a1d029499cb137f7d" fallback={"請勿填寫密碼、驗證碼、銀行帳號、轉帳憑證、地址電話或其他個資。僅填寫您自己的案件編號。"} /></p>
       <label className="space-y-1">問題類型<select aria-label="問題類型" className="min-h-11 w-full rounded-md border p-2" value={draft.issueType} onChange={event => edit({ issueType: event.target.value as SupportIssueType })}>{Object.entries(SUPPORT_ISSUES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label className="space-y-1">簡短問題描述（選填）<textarea aria-label="簡短問題描述" maxLength={300} value={draft.description} onChange={event => edit({ description: event.target.value })} className="min-h-24 w-full rounded-md border p-2" /></label>
       <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={draft.includeScreenSummary} onChange={event => edit({ includeScreenSummary: event.target.checked })} />加入畫面名稱</label>
       <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={draft.includeReference} onChange={event => edit({ includeReference: event.target.checked })} />加入我填寫的案件編號</label>
-      {draft.includeReference && <div className="space-y-2"><select aria-label="案件編號類型" className="min-h-11 w-full rounded-md border p-2" value={draft.reference?.kind} onChange={event => edit({ reference: { kind: event.target.value as 'tracking' | 'shipment' | 'mall_order', value: draft.reference?.value ?? '' } })}><option value="tracking">物流編號</option><option value="shipment">集運單號</option><option value="mall_order">商城訂單編號</option></select><input aria-label="自己的案件編號" maxLength={128} className="min-h-11 w-full rounded-md border p-2" value={draft.reference?.value ?? ''} onChange={event => edit({ reference: { kind: draft.reference?.kind ?? 'tracking', value: event.target.value } })} /><p>此編號由您填寫，未經核對，不代表案件已成立。</p></div>}
+      {draft.includeReference && <div className="space-y-2"><select aria-label="案件編號類型" className="min-h-11 w-full rounded-md border p-2" value={draft.reference?.kind} onChange={event => edit({ reference: { kind: event.target.value as 'tracking' | 'shipment' | 'mall_order', value: draft.reference?.value ?? '' } })}><option value="tracking">物流編號</option><option value="shipment">集運單號</option><option value="mall_order">商城訂單編號</option></select><input aria-label="自己的案件編號" maxLength={128} className="min-h-11 w-full rounded-md border p-2" value={draft.reference?.value ?? ''} onChange={event => edit({ reference: { kind: draft.reference?.kind ?? 'tracking', value: event.target.value } })} /><p><UiText id="copy.dcdd3210fbc2fb30337a" fallback={"此編號由您填寫，未經核對，不代表案件已成立。"} /></p></div>}
       <Button variant="outline" disabled={busy} onClick={() => { const result = validateSupportDraft(draft); if (result.ok) { setPreview(formatSupportSummary(result.draft)); setMessage('請確認摘要後再複製。'); } else { setPreview(''); setMessage(result.message); } }}>預覽摘要</Button>
       {preview && <><textarea aria-label="可手動複製的問題摘要" readOnly value={preview} className="min-h-32 w-full rounded-md border p-2" /><Button busy={busy} onClick={() => void copy()}>確認並複製摘要</Button></>}
       {message && <p role="status">{message}</p>}
-      <Button asChild variant="outline"><a href="https://lin.ee/Z7Tv87f" target="_blank" rel="noopener noreferrer">開啟 LINE 客服</a></Button><p>若未能開啟，可重試官方連結，或手動複製摘要後到既有 LINE 對話貼上。</p>
+      <Button asChild variant="outline"><a href="https://lin.ee/Z7Tv87f" target="_blank" rel="noopener noreferrer">開啟 LINE 客服</a></Button><p><UiText id="copy.dbca10f9f24eeb20c237" fallback={"若未能開啟，可重試官方連結，或手動複製摘要後到既有 LINE 對話貼上。"} /></p>
       <Button variant="ghost" onClick={() => close(false)}>關閉</Button>
     </DialogContent>}
   </Dialog>;

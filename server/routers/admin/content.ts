@@ -8,6 +8,7 @@
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
+import { UI_TEXT_SETTING_KEY } from "../../../shared/uiText";
 import { adminProcedure, router } from "../../_core/trpc";
 import { adminStarBossFeatureProcedures } from './starBossFeatures';
 import { adminShipmentServiceItems, assertFixedServiceItemWrite } from '../../services/transportProtectionAdminItems';
@@ -86,6 +87,7 @@ export const contentRouter = router({
       )
       .mutation(async ({ ctx, input }) => {
         const { key, value, ...opts } = input;
+        if (key === UI_TEXT_SETTING_KEY) throw new TRPCError({ code: "BAD_REQUEST", message: "請由文字與規則管理儲存內容" });
         if (key === LOGISTICS_TUTORIAL_KEY) {
           const saved = await saveLogisticsTutorial(value);
           await createActivityLog({ action: "UPDATE_SETTING", targetId: key, details: `更新物流教學，共 ${saved.sections.length} 段`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });

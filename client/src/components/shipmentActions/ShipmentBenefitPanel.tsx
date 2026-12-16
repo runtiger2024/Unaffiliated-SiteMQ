@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { trpc } from '@/lib/trpc';
@@ -60,13 +61,13 @@ export function ShipmentBenefitContent(props: Props & { api: BenefitAPI }) {
     } catch { if (current()) { setQuote(null); setPhase('unknown'); setError('原抵用券結果待確認，請只查原收據；不可重送或改走其他付款。'); } }
     finally { flight.current = false; }
   }
-  if (!current()) return <p>登入身分已變更，請重新開啟本單。</p>;
-  return <section className={actionPanelClass} aria-label="本人運費優惠券" aria-busy={phase === 'loading' || phase === 'saving'}><h3>運費優惠券</h3><p>每單選一張，與原運費優惠擇優；先預覽適用金額，再確認使用。不另設新客券滿額或期限。</p>
+  if (!current()) return <p><UiText id="copy.f691f9c133f722dc8616" fallback={"登入身分已變更，請重新開啟本單。"} /></p>;
+  return <section className={actionPanelClass} aria-label="本人運費優惠券" aria-busy={phase === 'loading' || phase === 'saving'}><h3>運費優惠券</h3><p><UiText id="copy.8f87036d679c90378db4" fallback={"每單選一張，與原運費優惠擇優；先預覽適用金額，再確認使用。不另設新客券滿額或期限。"} /></p>
     {phase === 'idle' ? items.map(item => <Button className={actionButtonClass} variant="outline" key={item.id} disabled={props.blocked || item.status === 'USED'} onClick={() => void preview(item.id)}>預覽 {item.title}{item.selectedForShipment ? '（本單已選）' : ''}</Button>) : null}
-    {phase === 'idle' && !items.length ? <p>目前沒有可用的集運抵用券。</p> : null}
-    {quote ? <><p>{quote.title}：新增折抵 {cashMoney1211(String(quote.incrementalDiscountCents))}；本單應付 {cashMoney1211(quote.netCents)}</p>{quote.netCents === '0' ? <p>確認後沿原全額抵用流程完成，不建立外部零元收款。</p> : null}<Button className={actionButtonClass} disabled={props.blocked} onClick={() => void confirm()}>確認使用此券</Button><Button className={actionButtonClass} variant="outline" onClick={() => { if (!flight.current && !original.current) { setQuote(null); setPhase('idle'); } }}>取消券預覽</Button></> : null}
-    {result ? <p>原抵用券已確認使用：{result.title}；折抵 {cashMoney1211(String(result.incrementalDiscountCents))}，收據 {result.useId}。已包含於本單費用，不會再重扣。</p> : null}
+    {phase === 'idle' && !items.length ? <p><UiText id="copy.45e1759ee4b990240b88" fallback={"目前沒有可用的集運抵用券。"} /></p> : null}
+    {quote ? <><p>{quote.title}：新增折抵 {cashMoney1211(String(quote.incrementalDiscountCents))}；本單應付 {cashMoney1211(quote.netCents)}</p>{quote.netCents === '0' ? <p><UiText id="copy.91982373101d0e9f912d" fallback={"確認後沿原全額抵用流程完成，不建立外部零元收款。"} /></p> : null}<Button className={actionButtonClass} disabled={props.blocked} onClick={() => void confirm()}>確認使用此券</Button><Button className={actionButtonClass} variant="outline" onClick={() => { if (!flight.current && !original.current) { setQuote(null); setPhase('idle'); } }}>取消券預覽</Button></> : null}
+    {result ? <p>原抵用券已確認使用：{result.title}；折抵 {cashMoney1211(String(result.incrementalDiscountCents))}，收據 {result.useId}<UiText id="copy.c24ae0cf024efe6f58f9" fallback={"。已包含於本單費用，不會再重扣。"} /></p> : null}
     {error ? <p role="alert">{error}</p> : null}
-    <Button className={actionButtonClass} variant="outline" disabled={phase === 'loading' || phase === 'saving'} onClick={() => void read()}>查詢原抵用券結果（唯讀）</Button>
+    <Button className={actionButtonClass} variant="outline" disabled={phase === 'loading' || phase === 'saving'} onClick={() => void read()}><UiText id="copy.7e00ab16132f2eae5236" fallback={"查詢原抵用券結果（唯讀）"} /></Button>
   </section>;
 }

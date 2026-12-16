@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -389,7 +390,7 @@ export function SupplementEditor({
           />
           <ClaimProgress pkg={(query.data ?? base) as SupplementPackage} />
           {!mode ? (
-            <p role="alert">目前不能補交資料，請返回重新確認。</p>
+            <p role="alert"><UiText id="copy.32a846bd994aabbbc8f8" fallback={"目前不能補交資料，請返回重新確認。"} /></p>
           ) : (
             <>
               <p role="status">{draftStatus}</p>
@@ -440,9 +441,7 @@ export function SupplementEditor({
                   </Button>
                 </div>
               )}
-              <p className="text-sm">
-                未送出的照片與備註僅保留本次畫面，不存入草稿。商品型號與規格選填；不承諾審核時間。
-              </p>
+              <p className="text-sm"><UiText id="copy.cfeb0431ae76fa02603f" fallback={"未送出的照片與備註僅保留本次畫面，不存入草稿。商品型號與規格選填；不承諾審核時間。"} /></p>
               <fieldset
                 disabled={!!attempt || preparing || busy.current || uploading}
                 className="space-y-3"
@@ -451,7 +450,7 @@ export function SupplementEditor({
                   <div>
                     <p>商品名稱：{base.productName || "未提供"}</p>
                     <p>數量：{base.quantity ?? "未提供"}</p>
-                    <p>僅可補交商品照片與連結。</p>
+                    <p><UiText id="copy.ca1068c1cb92428fca48" fallback={"僅可補交商品照片與連結。"} /></p>
                   </div>
                 ) : (
                   <>
@@ -553,9 +552,7 @@ export function SupplementEditor({
                   onBusyChange={value => { uploadBusy.current = value; setUploading(value); if (value) setSummary(null); }}
                 />
                 {mode !== "evidence" && (
-                  <label className="block">
-                    備註（選填，不保存在草稿）
-                    <Textarea
+                  <label className="block"><UiText id="copy.e64643d6ad665baa328c" fallback={"備註（選填，不保存在草稿）"} /><Textarea
                       value={form.note}
                       maxLength={500}
                       onChange={e => patch("note", e.target.value)}
@@ -572,7 +569,7 @@ export function SupplementEditor({
                     ))}
                   </ul>
                 ) : (
-                  <p>目前資料已齊，可確認送出；尚未送審。</p>
+                  <p><UiText id="copy.3fd665c047734a96a270" fallback={"目前資料已齊，可確認送出；尚未送審。"} /></p>
                 )}
               </section>
               {message && (

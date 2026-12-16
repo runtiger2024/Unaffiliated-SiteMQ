@@ -1,4 +1,16 @@
+import { UiText } from "@/components/UiText";
 import { useMemo, useState } from "react";
+import {
+  AdminActionBar,
+  AdminRuleHelp,
+  useAdminLeaveGuard,
+} from "@/components/admin/AdminWorkspaces";
+import { Switch } from "@/components/ui/switch";
+import {
+  useWorkspace11State,
+  workspace11Changed,
+  type Workspace11StateChange,
+} from "@/components/admin/workspace-11-state";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -15,14 +27,7 @@ import {
   promotionIsActive,
   type MallPromotionDTO,
 } from "@shared/mallV397Pricing";
-import {
-  Field,
-  Check,
-  Choice,
-  Loading,
-  Failure,
-  actionClass,
-} from "../v394/ui";
+import { Field, Choice, Loading, Failure, actionClass } from "../v394/ui";
 import { errorMessage, dateTime, money } from "../v394/helpers";
 import {
   buildCost,
@@ -52,15 +57,19 @@ const critical =
 export function ProductCostPanel({
   sku,
   onChanged,
+  onStateChange,
 }: {
   sku: MallAdminSkuDTO;
   onChanged: () => Promise<void>;
+  onStateChange?: Workspace11StateChange;
 }) {
   const input = useMemo(() => ({ skuId: sku.id }), [sku.id]);
   const query = trpc.mallAdmin.cost.useQuery(input);
   const save = trpc.mallAdmin.saveCost.useMutation();
-  if (query.isLoading) return <Loading label="讀取私有成本中" />;
-  if (query.error)
+  const [generation, setGeneration] = useState(0);
+  const [saved, setSaved] = useState(false);
+  if (query.isLoading && !query.data) return <Loading label="讀取私有成本中" />;
+  if (query.error && !query.data)
     return (
       <Failure
         message={query.error.message}
@@ -70,22 +79,35 @@ export function ProductCostPanel({
   if (!query.data)
     return (
       <p role="alert" className={critical}>
-        缺少成本回應，未以零代填。
+        <UiText
+          id="copy.17cd48fa41bc3e7befc1"
+          fallback={"缺少成本回應，未以零代填。"}
+        />
       </p>
     );
   return (
-    <ProductCostForm
-      key={`${sku.id}-${query.data.revision}`}
-      sku={sku}
-      original={query.data}
-      busy={save.isPending}
-      onSave={async data => {
-        await save.mutateAsync(data);
-        toast.success("私有成本已儲存。");
-        await query.refetch();
-        await onChanged();
-      }}
-    />
+    <section className="space-y-3">
+      {saved && (
+        <p role="status" className="rounded-lg border p-3">
+          本規格私有成本已儲存。
+        </p>
+      )}
+      <ProductCostForm
+        key={`${sku.id}-${generation}`}
+        sku={sku}
+        original={query.data}
+        onStateChange={onStateChange}
+        busy={save.isPending}
+        onSave={async data => {
+          await save.mutateAsync(data);
+          toast.success("私有成本已儲存。");
+          setSaved(true);
+          await query.refetch();
+          setGeneration(current => current + 1);
+          await onChanged();
+        }}
+      />
+    </section>
   );
 }
 export function ProductCostForm({
@@ -93,13 +115,21 @@ export function ProductCostForm({
   original,
   busy,
   onSave,
+  onStateChange,
 }: {
   sku: MallAdminSkuDTO;
   original: MallSkuCostDTO;
   busy: boolean;
+  onStateChange?: Workspace11StateChange;
   onSave: (data: MallCostInputs["saveCost"]) => Promise<void>;
 }) {
-  const [draft, setDraft] = useState(() => costDraft(original));
+  const [snapshot] = useState(original);
+  const [draft, setDraft] = useState(() => costDraft(snapshot));
+  const [working, setWorking] = useState(false);
+  const dirty = workspace11Changed(draft, costDraft(snapshot));
+  const blocked = busy || working;
+  useWorkspace11State(onStateChange, dirty, blocked);
+  const canLeave = useAdminLeaveGuard(dirty, blocked);
   const [quantity, setQuantity] = useState("1");
   const [failure, setFailure] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -134,13 +164,17 @@ export function ProductCostForm({
       aria-label={`${sku.skuCode} 私有成本`}
       onSubmit={async event => {
         event.preventDefault();
+        if (blocked) return;
         setFailure(null);
         setSuccess(false);
         try {
-          await onSave(buildCost(sku, original, draft));
+          setWorking(true);
+          await onSave(buildCost(sku, snapshot, draft));
           setSuccess(true);
         } catch (error) {
           setFailure(errorMessage(error));
+        } finally {
+          setWorking(false);
         }
       }}
     >
@@ -148,10 +182,15 @@ export function ProductCostForm({
         私有每件成本 · {sku.skuCode}
       </h3>
       <p className="text-sm leading-6">
-        成本版本 {original.revision} · SKU版本 {sku.revision}。空白保存為
-        NULL，明確 0 才代表免費。僅內部估算，完全不更改售價。
+        成本版本 {snapshot.revision} · SKU版本 {sku.revision}
+        <UiText
+          id="copy.28e8a1d4ab31873d51bf"
+          fallback={
+            "。空白保存為 NULL，明確 0 才代表免費。僅內部估算，完全不更改售價。"
+          }
+        />
       </p>
-      <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
+      <fieldset disabled={blocked} className="grid gap-4 sm:grid-cols-2">
         {mallCostFields.map(field => (
           <Field
             key={field}
@@ -199,64 +238,83 @@ export function ProductCostForm({
               {estimate.value.quantity} 件總估算 {money(estimate.value.total!)}
             </p>
             <p>
-              三項CNY合計 × 匯率 ＋
-              赴台TWD；總額以未四捨五入每件值乘數量，最後取TWD兩位。
+              <UiText
+                id="copy.c0e36c981064e91a407d"
+                fallback={
+                  "三項CNY合計 × 匯率 ＋ 赴台TWD；總額以未四捨五入每件值乘數量，最後取TWD兩位。"
+                }
+              />
             </p>
           </>
         ) : (
           <p>
-            估算不完整（NULL），尚缺：
+            <UiText
+              id="copy.6ee8d4ceb27d5372e904"
+              fallback={"估算不完整（NULL），尚缺："}
+            />
             {estimate.value?.missingFields.map(f => costLabels[f]).join("、")}
-            。總額未計算，不默算0。
+            <UiText
+              id="copy.399ac6bb44790a8335e8"
+              fallback={"。總額未計算，不默算0。"}
+            />
           </p>
         )}
       </div>
       {failure && (
         <p role="alert" className={critical}>
-          {failure}；未宣稱儲存成功。若版號衝突請重新載入並重填。
+          {failure}
+          <UiText
+            id="copy.35c8df5608be104481bb"
+            fallback={"；未宣稱儲存成功。若版號衝突請重新載入並重填。"}
+          />
         </p>
       )}
       {success && <p role="status">私有成本已儲存。</p>}
-      <div className="flex flex-wrap gap-3">
+      <AdminActionBar status="僅儲存本規格私有成本；不更改售價、活動或庫存。">
         <Button
           type="submit"
-          disabled={busy || !!estimate.error}
+          disabled={blocked || !!estimate.error}
           className={`${actionClass} bg-blue-700 text-white`}
         >
-          {busy ? "儲存中…" : "儲存私有成本"}
+          {blocked ? "儲存中…" : "儲存私有成本"}
         </Button>
         <Button
           type="button"
           variant="outline"
-          disabled={busy}
+          disabled={blocked}
           className={actionClass}
           onClick={() => {
-            setDraft(costDraft(original));
+            if (!canLeave()) return;
+            setDraft(costDraft(snapshot));
             setFailure(null);
             setSuccess(false);
           }}
         >
           取消成本修改
         </Button>
-      </div>
+      </AdminActionBar>
     </form>
   );
 }
 export function ProductPromotionPanel({
   sku,
   onChanged,
+  onStateChange,
 }: {
   sku: MallAdminSkuDTO;
   onChanged: () => Promise<void>;
+  onStateChange?: Workspace11StateChange;
 }) {
   const input = useMemo(() => ({ skuId: sku.id }), [sku.id]);
   const query = trpc.mallAdmin.promotions.useQuery(input);
   const save = trpc.mallAdmin.savePromotion.useMutation();
+  const [saved, setSaved] = useState(false);
   const [editor, setEditor] = useState<
     MallPromotionDTO | "WAREHOUSE" | "DIRECT_TW" | null
   >(null);
-  if (query.isLoading) return <Loading label="讀取 SKU 雙配送活動中" />;
-  if (query.error)
+  if (query.isLoading && !query.data)
+    return <Loading label="讀取 SKU 雙配送活動中" />;
+  if (query.error && !query.data)
     return (
       <Failure
         message={query.error.message}
@@ -266,7 +324,10 @@ export function ProductPromotionPanel({
   if (!query.data)
     return (
       <p role="alert" className={critical}>
-        缺少活動回應，不能提交。
+        <UiText
+          id="copy.9cd304d55f215a4a841f"
+          fallback={"缺少活動回應，不能提交。"}
+        />
       </p>
     );
   const rows: MallPromotionDTO[] = query.data;
@@ -275,12 +336,22 @@ export function ProductPromotionPanel({
       className="space-y-4 rounded-xl border border-amber-200 bg-amber-50 p-4"
       aria-label={`${sku.skuCode} 活動`}
     >
+      {saved && (
+        <p role="status" className="rounded-lg border p-3">
+          本規格活動與啟停已儲存。
+        </p>
+      )}
       <h3 className="font-semibold">
         SKU雙配送活動 · {sku.skuCode} · SKU版本 {sku.revision}
       </h3>
-      <p className="text-sm leading-6">
-        原價不覆寫；開始包含、結束不包含（UTC半開期間）。畫面使用台灣時間，儲存轉UTC。同SKU同配送啟用活動不可重疊。
-      </p>
+      <AdminRuleHelp title="活動時間與生效規則">
+        <UiText
+          id="copy.136a7152c12f31e414dd"
+          fallback={
+            "原價不覆寫；開始包含、結束不包含（UTC半開期間）。畫面使用台灣時間，儲存轉UTC。同SKU同配送啟用活動不可重疊。"
+          }
+        />
+      </AdminRuleHelp>
       <div className="flex flex-wrap gap-3">
         {(["WAREHOUSE", "DIRECT_TW"] as const).map(mode => (
           <Button
@@ -295,7 +366,14 @@ export function ProductPromotionPanel({
           </Button>
         ))}
       </div>
-      {!rows.length && <p>尚無活動；依原雙售價販售。</p>}
+      {!rows.length && (
+        <p>
+          <UiText
+            id="copy.eb7174627d31ceea52e2"
+            fallback={"尚無活動；依原雙售價販售。"}
+          />
+        </p>
+      )}
       {rows.map(p => (
         <article
           key={p.id}
@@ -337,6 +415,7 @@ export function ProductPromotionPanel({
           }
           sku={sku}
           rows={rows}
+          onStateChange={onStateChange}
           original={typeof editor === "string" ? undefined : editor}
           deliveryMode={
             typeof editor === "string" ? editor : editor.deliveryMode
@@ -345,6 +424,7 @@ export function ProductPromotionPanel({
           onCancel={() => setEditor(null)}
           onSave={async data => {
             await save.mutateAsync(data);
+            setSaved(true);
             setEditor(null);
             await query.refetch();
             await onChanged();
@@ -361,6 +441,7 @@ export function ProductPromotionForm({
   deliveryMode,
   busy,
   onSave,
+  onStateChange,
   onCancel,
 }: {
   sku: MallAdminSkuDTO;
@@ -368,6 +449,7 @@ export function ProductPromotionForm({
   original?: MallPromotionDTO;
   deliveryMode: PromotionDraft["deliveryMode"];
   busy: boolean;
+  onStateChange?: Workspace11StateChange;
   onSave: (data: ReturnType<typeof buildPromotion>) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -376,6 +458,14 @@ export function ProductPromotionForm({
     deliveryMode,
   }));
   const [failure, setFailure] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const dirty = workspace11Changed(draft, {
+    ...promotionDraft(original),
+    deliveryMode,
+  });
+  const blocked = busy || working;
+  useWorkspace11State(onStateChange, dirty, blocked);
+  const canLeave = useAdminLeaveGuard(dirty, blocked);
   const patch = (value: Partial<PromotionDraft>) => {
     setDraft(d => ({ ...d, ...value }));
     setFailure(null);
@@ -409,16 +499,20 @@ export function ProductPromotionForm({
       aria-label="活動專用編輯"
       onSubmit={async event => {
         event.preventDefault();
+        if (blocked) return;
         setFailure(null);
         try {
           if (preview.error) throw new Error(preview.error);
+          setWorking(true);
           await onSave(buildPromotion(sku, draft, original));
         } catch (error) {
           setFailure(errorMessage(error));
+        } finally {
+          setWorking(false);
         }
       }}
     >
-      <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
+      <fieldset disabled={blocked} className="grid gap-4 sm:grid-cols-2">
         <Choice
           label="活動配送"
           value={draft.deliveryMode}
@@ -458,13 +552,19 @@ export function ProductPromotionForm({
           value={draft.value}
           onChange={value => patch({ value })}
         />
-        <Check
-          label="啟用此活動"
-          checked={draft.isEnabled}
-          onChange={isEnabled => patch({ isEnabled })}
-        />
+        <label className="flex min-h-11 items-center gap-3">
+          <Switch
+            aria-label="啟用此活動"
+            checked={draft.isEnabled}
+            onCheckedChange={isEnabled => patch({ isEnabled })}
+          />
+          <span>
+            此活動 · {draft.isEnabled ? "已啟用" : "已停用"}（儲存後生效）
+          </span>
+        </label>
         <Field
           label="活動開始（台灣時間，含）"
+          hint="以台灣時間填寫；從此刻開始生效。"
           required
           type="datetime-local"
           value={draft.startsAt}
@@ -472,6 +572,7 @@ export function ProductPromotionForm({
         />
         <Field
           label="活動結束（台灣時間，不含）"
+          hint="台灣時間；結束時間不含當刻。"
           required
           type="datetime-local"
           value={draft.endsAt}
@@ -505,13 +606,17 @@ export function ProductPromotionForm({
       </div>
       {failure && (
         <p role="alert" className={critical}>
-          {failure}。未儲存活動；請處理錯誤或重新載入版本。
+          {failure}
+          <UiText
+            id="copy.22380c90bec34fc6fb62"
+            fallback={"。未儲存活動；請處理錯誤或重新載入版本。"}
+          />
         </p>
       )}
-      <div className="flex flex-wrap gap-3">
+      <AdminActionBar status="僅儲存本規格活動與啟停；不更改商品原價或成本。">
         <Button
           type="submit"
-          disabled={busy || !!preview.error}
+          disabled={blocked || !!preview.error}
           className={`${actionClass} bg-blue-700 text-white`}
         >
           儲存活動／啟停
@@ -519,13 +624,15 @@ export function ProductPromotionForm({
         <Button
           type="button"
           variant="outline"
-          disabled={busy}
+          disabled={blocked}
           className={actionClass}
-          onClick={onCancel}
+          onClick={() => {
+            if (canLeave()) onCancel();
+          }}
         >
           取消活動編輯
         </Button>
-      </div>
+      </AdminActionBar>
     </form>
   );
 }

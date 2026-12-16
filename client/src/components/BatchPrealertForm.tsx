@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import type { PublicWarehouse } from "@shared/warehouse";
@@ -98,14 +99,10 @@ export function PrealertWarehouseField({
         memberNo={memberNo}
       />
       {loading && (
-        <p role="status" className="text-sm text-muted-foreground">
-          正在讀取倉庫，請稍候；尚未送出預報。
-        </p>
+        <p role="status" className="text-sm text-muted-foreground"><UiText id="copy.2b28403aa5e9cf1046a4" fallback={"正在讀取倉庫，請稍候；尚未送出預報。"} /></p>
       )}
       {!loading && !error && warehouses.length > 0 && !selected && (
-        <p role="alert" className="text-sm text-amber-800">
-          請選擇可用的收貨倉庫後再提交；原選倉若已停用，請聯絡客服確認。
-        </p>
+        <p role="alert" className="text-sm text-amber-800"><UiText id="copy.fdb7f753258f79491054" fallback={"請選擇可用的收貨倉庫後再提交；原選倉若已停用，請聯絡客服確認。"} /></p>
       )}
       <Button
         type="button"
@@ -515,9 +512,7 @@ export function BatchPrealertForm({
             memberNo={user?.memberNo}
           />
           {lockedWarehouse && (
-            <p className="text-sm text-amber-800">
-              本批收貨倉庫已固定；未完成的資料會保留，重試不會再送出已完成的包裹。
-            </p>
+            <p className="text-sm text-amber-800"><UiText id="copy.44fede7f435272860d83" fallback={"本批收貨倉庫已固定；未完成的資料會保留，重試不會再送出已完成的包裹。"} /></p>
           )}
           {lockedWarehouse && !warehouseReady && !selection.loading && (
             <Button
@@ -637,7 +632,7 @@ export function BatchPrealertForm({
                   {expanded && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <Label>商品型號 (電器類必填)</Label>
+                        <Label><UiText id="copy.1c419548d3e0c18ca9cd" fallback={"商品型號 (電器類必填)"} /></Label>
                         <Input
                           aria-label={`第 ${index + 1} 筆商品型號`}
                           maxLength={128}
@@ -650,7 +645,7 @@ export function BatchPrealertForm({
                         />
                       </div>
                       <div>
-                        <Label>商品規格 (電器類必填)</Label>
+                        <Label><UiText id="copy.60e2fdf63904fb0ef9c0" fallback={"商品規格 (電器類必填)"} /></Label>
                         <Input
                           aria-label={`第 ${index + 1} 筆商品規格`}
                           maxLength={256}
@@ -661,7 +656,7 @@ export function BatchPrealertForm({
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <Label>商品購買連結 (電器類報關必填)</Label>
+                        <Label><UiText id="copy.a01cf85e70e2cdda76db" fallback={"商品購買連結 (電器類報關必填)"} /></Label>
                         <Input
                           aria-label={`第 ${index + 1} 筆商品連結`}
                           type="url"
@@ -747,14 +742,10 @@ export function BatchPrealertForm({
             新增一行
           </Button>
           {items.length >= MAX_BATCH_PREALERT_ROWS && (
-            <p className="text-sm text-amber-800">
-              已達每次 20 筆上限，請完成本次預報後另開一批。
-            </p>
+            <p className="text-sm text-amber-800"><UiText id="copy.c618e6fb73c40a9649f8" fallback={"已達每次 20 筆上限，請完成本次預報後另開一批。"} /></p>
           )}
           <details className="rounded-xl border p-3">
-            <summary className="cursor-pointer text-sm font-medium">
-              查看外箱量測說明（預報不用填尺寸）
-            </summary>
+            <summary className="cursor-pointer text-sm font-medium"><UiText id="copy.bec474ce800db97a8bfb" fallback={"查看外箱量測說明（預報不用填尺寸）"} /></summary>
             <div className="mt-3">
               <MeasurementGuide kind="furniture" />
             </div>

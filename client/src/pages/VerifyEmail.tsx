@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -60,7 +61,7 @@ export default function VerifyEmail() {
           {status === "loading" && (
             <div className="space-y-3">
               <Loader2 className="w-10 h-10 animate-spin text-blue-400 mx-auto" />
-              <p className="text-slate-300">正在驗證您的 Email，請稍候...</p>
+              <p className="text-slate-300"><UiText id="copy.de854e58b0736527011b" fallback={"正在驗證您的 Email，請稍候..."} /></p>
             </div>
           )}
 
@@ -76,9 +77,7 @@ export default function VerifyEmail() {
                     <span className="text-blue-400 font-medium">{email}</span> 已完成驗證
                   </p>
                 )}
-                <p className="text-slate-400 text-sm">
-                  您的電子發票將寄送至此信箱，感謝您完成驗證。
-                </p>
+                <p className="text-slate-400 text-sm"><UiText id="copy.99ea8a34a5fe3cd58d19" fallback={"您的電子發票將寄送至此信箱，感謝您完成驗證。"} /></p>
               </div>
               <Button
                 className="w-full bg-blue-600 hover:bg-blue-700 text-white"
@@ -96,7 +95,7 @@ export default function VerifyEmail() {
               </div>
               <div className="space-y-2">
                 <p className="text-xl font-semibold text-white">Email 已驗證</p>
-                <p className="text-slate-400 text-sm">您的 Email 已完成驗證，無需重複操作。</p>
+                <p className="text-slate-400 text-sm"><UiText id="copy.1b24598dd459ab9aea9d" fallback={"您的 Email 已完成驗證，無需重複操作。"} /></p>
               </div>
               <Button
                 className="w-full bg-blue-600 hover:bg-blue-700 text-white"

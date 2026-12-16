@@ -3,6 +3,7 @@ import {
   wholeCoinRules,
   type CoinRulesView,
 } from "./adminPolicyControls";
+import { isPlaceholderCoinActivity } from "@shared/coinPromotionActivities";
 
 export type CoinActivitySetting = {
   id: string;
@@ -58,6 +59,8 @@ export function activityInput(a: CoinActivitySetting): CoinActivitySetting {
   if (a.id === "ambassador_launch") throw Error("請使用推廣大使管理入口");
   if (a.id === "answer" && a.coins > 50)
     throw Error("回答問題每次上限為 50 幣");
+  if (isPlaceholderCoinActivity(a.id) && a.enabled)
+    throw Error("此活動尚未開放，不可啟用或提交");
   if (a.enabled && !a.verifiedEvent?.trim())
     throw Error("啟用活動前須設定人工核實事件");
   if ((a.verifiedEvent?.length ?? 0) > 100) throw Error("核實事件最多 100 字");
@@ -163,9 +166,9 @@ export const coinKindLabel = (kind: string) =>
   })[kind] ?? "小豬幣收支";
 export const coinStatusLabel = (status: string) =>
   ({
-    PENDING: "待核實",
-    ACTIVE: "分期發放中",
-    COMPLETED: "已完成",
-    REJECTED: "未通過",
+    PENDING: "待審核",
+    ACTIVE: "已核實／分期發放中",
+    COMPLETED: "已核實／發放完成",
+    REJECTED: "審核未通過",
     STOPPED: "已停止",
   })[status] ?? "狀態待確認";

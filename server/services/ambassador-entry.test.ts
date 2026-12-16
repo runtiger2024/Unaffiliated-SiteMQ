@@ -26,6 +26,8 @@ class Store {
     else if(s.startsWith('UPDATE piggy_coin_submissions SET canonical_url=')) {const r=this.submissions.find(r=>r.id===p[4]);Object.assign(r,{canonical_url:p[0],evidence:p[1],status:'PENDING',rule_revision:p[2],details:JSON.parse(p[3] as string),reviewed_by:null,verification_evidence:null});}
     else if(s.startsWith('SELECT * FROM piggy_coin_submissions WHERE id=')) rows=this.submissions.filter(r=>r.id===p[0]);
     else if(s.startsWith('SELECT * FROM piggy_coin_submissions WHERE TRUE')) rows=this.submissions.filter(r=>!p.length||r.activity_id===p[0]);
+    else if(s.startsWith('SELECT count(*)::integer AS total FROM piggy_coin_submissions s')) rows=[{total:this.submissions.filter(r=>!s.includes("s.activity_id='ambassador_launch'")||r.activity_id==='ambassador_launch').length}];
+    else if(s.startsWith('SELECT s.*,u."memberNo" AS member_no')) rows=this.submissions.filter(r=>!s.includes("s.activity_id='ambassador_launch'")||r.activity_id==='ambassador_launch').map(r=>({...r,member_no:'MEMBER-REAL-9',member_name:'合成會員'}));
     else if(s.startsWith("UPDATE piggy_coin_submissions SET status='REJECTED'")) Object.assign(this.submissions.find(r=>r.id===p[2]),{status:'REJECTED',reviewed_by:p[0],verification_evidence:p[1]});
     else if(s.startsWith("UPDATE piggy_coin_profiles SET ambassador_status='REJECTED'")) this.profiles.get(Number(p[0])).ambassador_status='REJECTED';
     else if(s.startsWith("UPDATE piggy_coin_profiles SET ambassador_status='APPROVED'")) this.profiles.get(Number(p[0])).ambassador_status='APPROVED';
@@ -36,6 +38,7 @@ class Store {
     else if(s.startsWith('UPDATE piggy_coin_accounts')) this.balance=Number(p[0]);
     else if(s.startsWith('INSERT INTO piggy_coin_ledger')) this.ledger.push({id:p[0],user_id:p[1],delta_coins:p[2],balance_coins:p[3],kind:p[4],business_key:p[5],receipt_id:p[6],metadata:JSON.parse(p[8] as string)});
     else if(s.startsWith('UPDATE piggy_coin_submissions SET periods_paid=')) Object.assign(this.submissions.find(r=>r.id===p[p.length-1]),{periods_paid:p[0],status:p[1]});
+    else if(s.startsWith("UPDATE piggy_coin_submissions SET status='STOPPED'")) Object.assign(this.submissions.find(r=>r.id===p[2]),{status:'STOPPED',next_due_at:null,reviewed_by:p[0],verification_evidence:p[1]});
     else throw Error(`Unexpected SQL: ${s}`);
     return {rows:structuredClone(rows)};
   }
@@ -56,5 +59,30 @@ describe('ambassador independent service and durable receipts',()=>{
   it('existing pending application rejects another request; content, platform and URL ownership stay guarded',async()=>{for(const extra of [{durationSeconds:179},{url:'https://www.instagram.com/p/abc/'},{url:'https://www.threads.net/@pig/post/abc'},{url:'https://www.threads.net/@pixnet.net/post/abc'},{url:'https://user:pass@www.youtube.com/watch?v=abcdefghijk'}]){const db=new Store();enable(db);await expect(caller(db).applyAmbassador(apply('ambassador_apply_0001',extra))).rejects.toThrow();expect(db.receipts.size).toBe(0);}const db=new Store();enable(db);await caller(db).applyAmbassador(apply());await expect(caller(db).applyAmbassador(apply('ambassador_apply_0002'))).rejects.toThrow('COIN_AMBASSADOR_ALREADY_APPLIED');});
   it('CAS, fixed activation date and required effectiveAt remain enforced',async()=>{const db=new Store();enable(db);for(const extra of [{expectedRevision:99,ambassador:{enabled:false,effectiveAt:past}},{expectedRevision:1,ambassador:{enabled:false,effectiveAt:future}}])await expect(caller(db).adminSaveRules({requestId:'ambassador_save_0001',enabled:false,effectiveAt:null,...extra})).rejects.toThrow();const fresh=new Store();await expect(caller(fresh).adminSaveRules({requestId:'ambassador_save_0001',expectedRevision:1,enabled:false,effectiveAt:null,ambassador:{enabled:true,effectiveAt:null}})).rejects.toThrow('COIN_AMBASSADOR_EFFECTIVE_AT_REQUIRED');expect(fresh.policy.revision).toBe(1);});
   it('dedicated admin query returns only ambassador applications and denies non-admin scope',async()=>{const db=new Store();enable(db);const c=caller(db);await c.applyAmbassador(apply());db.submissions.push({id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',user_id:9,activity_id:'threads_post',status:'PENDING',coins:1000,periods:3,periods_paid:0,created_at:now});const list=await c.task({admin:true,activityId:'ambassador_launch'});expect(list.items).toHaveLength(1);expect(list.items[0]).toMatchObject({activityId:'ambassador_launch',phrase:'PIGGYQA',durationSeconds:180});db.role='user';await expect(c.task({admin:true,activityId:'ambassador_launch'})).rejects.toMatchObject({code:'FORBIDDEN'});});
+
+  it('all seven placeholders cannot be enabled or submitted even with invented event; writer rolls back receipts',async()=>{
+    for(const id of ['tiktok_follow','threads_follow','academy','new_post','answer','first_blindbox','first_proxy']) {
+      const db=new Store(),c=caller(db);
+      await expect(c.adminSaveRules({requestId:'placeholder_save_0001',expectedRevision:1,enabled:false,effectiveAt:null,activities:[{id,title:'占位活動',coins:1,periods:1,enabled:true,verifiedEvent:'INVENTED',platform:'manual'}]})).rejects.toThrow('COIN_ACTIVITY_NOT_IMPLEMENTED');
+      await expect(c.submit({requestId:'placeholder_submit_0001',activityId:id,evidence:'本人草稿說明'})).rejects.toThrow('COIN_ACTIVITY_NOT_IMPLEMENTED');
+      expect(db.policy.revision).toBe(1);expect(db.receipts.size).toBe(0);expect(db.ledger).toHaveLength(0);expect(db.submissions).toHaveLength(0);
+    }
+  });
+
+  it('ordinary manual review and due verification pay at most one period, same-month blocks, STOP never claws back',async()=>{
+    const db=new Store(),c=caller(db),id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    db.submissions.push({id,user_id:9,activity_id:'threads_post',status:'PENDING',coins:1000,periods:3,periods_paid:0,created_at:past,next_due_at:null,last_paid_at:null});
+    const input={requestId:'ordinary_review_0001',submissionId:id,decision:'APPROVE' as const,evidence:'人工查驗作品有效'};
+    const first=await c.adminReview(input);expect(first).toMatchObject({coins:1000,period:1});expect(await c.adminReview(input)).toEqual(first);expect(db.ledger).toHaveLength(1);
+    await expect(c.adminReview({...input,requestId:'ordinary_review_0002'})).rejects.toThrow('COIN_ALREADY_REVIEWED');
+    await expect(c.adminReview({...input,evidence:'不同證據'})).rejects.toThrow('COIN_REQUEST_ID_PAYLOAD_MISMATCH');
+    const row=db.submissions[0];row.next_due_at=past;row.last_paid_at=now;
+    await expect(c.adminVerifyDue({requestId:'ordinary_verify_0001',submissionId:id,valid:true,evidence:'本期核實作品'})).rejects.toThrow('COIN_PERIOD_NOT_DUE');
+    db.submissions[0].last_paid_at='2026-11-14T07:00:00Z';
+    expect(await c.adminVerifyDue({requestId:'ordinary_verify_0002',submissionId:id,valid:true,evidence:'本期核實作品'})).toMatchObject({coins:1000,period:2});expect(db.submissions[0].periods_paid).toBe(2);
+    const stop={requestId:'ordinary_stop_00001',submissionId:id,valid:false,evidence:'確認作品已刪除'};
+    expect(await c.adminVerifyDue(stop)).toMatchObject({status:'STOPPED',clawbackCoins:0});expect(db.balance).toBe(2000);expect(db.ledger).toHaveLength(2);
+    expect(await c.adminVerifyDue(stop)).toMatchObject({status:'STOPPED'});await expect(c.adminVerifyDue({...stop,requestId:'ordinary_stop_00002'})).rejects.toThrow('COIN_SUBMISSION_NOT_ACTIVE');
+  });
 
 });

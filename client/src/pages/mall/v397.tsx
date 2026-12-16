@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState } from "react";
 import type {
   DeliveryMode,
@@ -138,9 +139,7 @@ export function ItemProgress({ item }: { item: MallOrderItemDTO }) {
         <p className="text-sm">
           {p.warehouseScannedAt
             ? `物流倉已掃碼入庫：${dateText(p.warehouseScannedAt)}`
-            : "尚無物流倉掃碼入庫紀錄"}
-          。中國到倉不等於掃碼入庫或台灣收貨完成。
-        </p>
+            : "尚無物流倉掃碼入庫紀錄"}<UiText id="copy.7b9522d56b6799b80490" fallback={"。中國到倉不等於掃碼入庫或台灣收貨完成。"} /></p>
       )}
     </div>
   );

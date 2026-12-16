@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
@@ -48,7 +49,7 @@ export function ShipmentPaymentPanel(props: Props) {
     receipt: input => rpc.checkoutReceipt.query(input),
     checkout: input => rpc.checkout.mutate(input),
   };
-  if (scope.accountId === null) return <p>請登入後查看本人原付款。</p>;
+  if (scope.accountId === null) return <p><UiText id="copy.4a6528f2a926e95779df" fallback={"請登入後查看本人原付款。"} /></p>;
   return (
     <ShipmentPaymentContent
       key={`${scope.accountId}:${scope.epoch}:${props.shipmentId}`}
@@ -344,14 +345,12 @@ export function ShipmentPaymentContent(
       <p>
         原集運單：{props.shipmentNo}（#{id}）
       </p>
-      <p className="text-sm">
-        只處理本單原付款。關閉付款頁或返回本站不代表已付款，結果以伺服器原付款紀錄為準。
-      </p>
+      <p className="text-sm"><UiText id="copy.6bb180dc8bbbde9bf839" fallback={"只處理本單原付款。關閉付款頁或返回本站不代表已付款，結果以伺服器原付款紀錄為準。"} /></p>
       {!key && !storageBlocked && options && (storedBenefit || options.payable && options.pointsEnabled) && !options.seaPreview ? <ShipmentBenefitPanel shipmentId={id} scope={scope} blocked={props.blocked || busy || reading || !options.payable || !options.pointsEnabled} onLock={lockBenefit} onChanged={() => { lockBenefit(false); void refreshOptions(); latest.current.onChanged?.(); }} /> : null}
       {!key && !storageBlocked && options?.seaPreview ? <SeaBenefitSelection id={id} scope={scope} preview={options.seaPreview} disabled={busy || reading || !!props.blocked} onPreview={refreshOptions} /> : null}
       <div aria-live="polite">
         {result?.state === "paid" ? (
-          <p className="font-semibold">本單原付款已確認付款，請勿再次支付。</p>
+          <p className="font-semibold"><UiText id="copy.c83248b2eb0236e57dac" fallback={"本單原付款已確認付款，請勿再次支付。"} /></p>
         ) : key ? (
           <p className="font-semibold">
             {result?.state === "ready"
@@ -541,7 +540,7 @@ export function BankTransferDisplay({
           一鍵複製全部銀行資訊
         </Button>
       ) : (
-        <p>銀行資訊暫未取得，請先重新查詢，不要使用未核對帳號。</p>
+        <p><UiText id="copy.f34db31c95932551af3a" fallback={"銀行資訊暫未取得，請先重新查詢，不要使用未核對帳號。"} /></p>
       )}
       {failed && (
         <Button
@@ -552,7 +551,7 @@ export function BankTransferDisplay({
           重新讀取銀行資訊
         </Button>
       )}
-      <p>轉帳後請使用本頁既有憑證上傳；仍須人工核款。</p>
+      <p><UiText id="copy.6f6b3fac0f63573526ff" fallback={"轉帳後請使用本頁既有憑證上傳；仍須人工核款。"} /></p>
       <a
         className="inline-flex min-h-11 items-center underline"
         href={`#shipment-proof-${shipmentId}`}

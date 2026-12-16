@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
@@ -43,7 +44,7 @@ export default function AdminReferrals() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold">推薦獎勵管理</h1>
-            <p className="text-muted-foreground mt-1">管理用戶推薦獎勵和查看介紹人網絡</p>
+            <p className="text-muted-foreground mt-1"><UiText id="copy.7cb928a391d9db9c5716" fallback={"管理用戶推薦獎勵和查看介紹人網絡"} /></p>
           </div>
         </div>
 
@@ -162,7 +163,7 @@ export default function AdminReferrals() {
               <Card><CardContent className="py-12 text-center text-muted-foreground">
                 <Users className="w-12 h-12 mx-auto mb-3 opacity-50" />
                 <p>尚無介紹人網絡資料</p>
-                <p className="text-sm mt-1">當有用戶使用推薦碼加入後，介紹關係將顯示於此</p>
+                <p className="text-sm mt-1"><UiText id="copy.e7b53b7a0cce281c25b8" fallback={"當有用戶使用推薦碼加入後，介紹關係將顯示於此"} /></p>
               </CardContent></Card>
             ) : (
               <div className="space-y-2">

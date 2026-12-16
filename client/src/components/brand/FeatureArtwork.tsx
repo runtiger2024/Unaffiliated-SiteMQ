@@ -24,7 +24,7 @@ export function FeatureDecoration({ name = "logo" }: { name?: FeatureArtworkName
     {failedSource !== source && <img src={source} alt="" width="112" height="112" loading="lazy" decoding="async" onError={() => setFailedSource(source)} />}
   </span>;
 }
-export function FeatureHero({ title, description, artwork = "logo", admin = false, children }: { title: string; description?: string; artwork?: FeatureArtworkName | null; admin?: boolean; children?: ReactNode }) {
+export function FeatureHero({ title, description, artwork = "logo", admin = false, children }: { title: string; description?: ReactNode; artwork?: FeatureArtworkName | null; admin?: boolean; children?: ReactNode }) {
   return <header className={`feature-hero${admin ? " feature-hero--admin" : ""}`}>
     <div className="feature-hero-copy"><p className="feature-eyebrow">小跑豬・{admin ? "人工核對工作台" : "星星老闆系列"}</p><h1>{title}</h1>{description && <p>{description}</p>}{children}</div>
     {artwork && <FeatureDecoration name={artwork} />}

@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -21,12 +22,13 @@ export type CompletionUIProps = {
   loading?: boolean; loadError?: string; pending?: boolean; staff?: boolean;
   confirm: (input: ShipmentCompletionInput) => Promise<ShipmentCompletionResultDTO>;
   refresh: () => Promise<unknown>;
+  onSafetyChange?: (state: { dirty: boolean; blocked: boolean }) => void;
 };
 export function CompletionUI(props: CompletionUIProps) {
   const session = useSyncExternalStore(subscribeWebSession, getWebSession, getWebSession);
   return <CompletionDisplay key={`${session.epoch}:${props.shipmentId}`} {...props} />;
 }
-function CompletionDisplay({ shipmentId, shipmentNo, status, completion, loading = false, loadError, pending = false, confirm, refresh, staff = false }: CompletionUIProps) {
+function CompletionDisplay({ shipmentId, shipmentNo, status, completion, loading = false, loadError, pending = false, confirm, refresh, staff = false, onSafetyChange }: CompletionUIProps) {
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -40,6 +42,10 @@ function CompletionDisplay({ shipmentId, shipmentNo, status, completion, loading
   const previewRevision = useRef<number | null>(null);
   const busy = pending || sending;
   const revision = completion?.revision;
+  useEffect(() => {
+    onSafetyChange?.({ dirty: open && !completion?.completedAt, blocked: busy || (unknown && !completion?.completedAt) });
+  }, [onSafetyChange, open, busy, unknown, completion?.completedAt]);
+  useEffect(() => () => { onSafetyChange?.({ dirty: false, blocked: false }); }, [onSafetyChange]);
   const eligible = !loading && !loadError && status === "DELIVERED" && completion?.canComplete === true && !completion.completedAt &&
     typeof revision === "number" && Number.isSafeInteger(revision) && revision > 0 &&
     !!completion.deliveredAt && Number.isFinite(new Date(completion.deliveredAt).getTime());
@@ -74,7 +80,7 @@ function CompletionDisplay({ shipmentId, shipmentNo, status, completion, loading
   };
   return <section className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm" aria-label="集運確認收貨">
     <h4 className="font-semibold">台灣收貨確認 · {shipmentNo || "單號尚未提供"}</h4>
-    <p className="text-muted-foreground">收到貨物後，您或工作人員都可確認收貨。付款與包裹資料須已核對，送出後保留首次確認紀錄。</p>
+    <p className="text-muted-foreground"><UiText id="copy.5cc47772962518c987f3" fallback={"收到貨物後，您或工作人員都可確認收貨。付款與包裹資料須已核對，送出後保留首次確認紀錄。"} /></p>
     {completion?.deliveredAt && <p>送達時間：<time>{displayTime(completion.deliveredAt)}</time></p>}
     {completion?.completedAt ? <div role="status" className="space-y-1">
       <p className="font-semibold">已確認收貨完成</p>
@@ -87,7 +93,7 @@ function CompletionDisplay({ shipmentId, shipmentNo, status, completion, loading
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 font-bold text-red-900">{error}</p>}
     {message && <p role="status">{message}</p>}
     <Dialog open={open && !completion?.completedAt} onOpenChange={value => { if (!busy) setOpen(value); }}>
-      <DialogContent><DialogHeader><DialogTitle>再次確認已收到貨物</DialogTitle><DialogDescription>集運單 {shipmentNo}。{staff ? "請確認已核實本單貨物送達。" : "請確認您已實際收到本單貨物。"}送出後保留第一次確認者與時間，無法撤銷。</DialogDescription></DialogHeader>
+      <DialogContent><DialogHeader><DialogTitle>再次確認已收到貨物</DialogTitle><DialogDescription>集運單 {shipmentNo}。{staff ? "請確認已核實本單貨物送達。" : "請確認您已實際收到本單貨物。"}<UiText id="copy.1ea53d4aa3005b2421e1" fallback={"送出後保留第一次確認者與時間，無法撤銷。"} /></DialogDescription></DialogHeader>
         <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>返回核對</Button><Button disabled={!eligible || busy} onClick={() => void submit()}>{busy ? "確認中…" : "確認收貨並結案"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
@@ -101,11 +107,11 @@ export function MemberShipmentCompletion({ shipmentId, shipmentNo, status }: { s
   const refresh = async () => { const result = await query.refetch(); if (result.error) throw result.error; await Promise.all([utils.shipments.getById.invalidate({ id: shipmentId }), utils.shipments.list.invalidate()]); };
   return <CompletionUI key={shipmentId} shipmentId={shipmentId} shipmentNo={shipmentNo} status={status} completion={query.data} loading={query.isLoading} loadError={!user ? "請先登入本人帳戶。" : query.error?.message} pending={mutation.isPending} confirm={input => mutation.mutateAsync(input)} refresh={refresh} />;
 }
-export function StaffShipmentCompletion({ shipmentId, shipmentNo, status }: { shipmentId: number; shipmentNo: string | null; status: string }) {
+export function StaffShipmentCompletion({ shipmentId, shipmentNo, status, onSafetyChange }: { shipmentId: number; shipmentNo: string | null; status: string; onSafetyChange?: CompletionUIProps["onSafetyChange"] }) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
   const query = trpc.admin.shipments.completionInfo.useQuery({ shipmentId }, { enabled: !!user, retry: false });
   const mutation = trpc.admin.shipments.confirmComplete.useMutation();
   const refresh = async () => { const result = await query.refetch(); if (result.error) throw result.error; await Promise.all([utils.admin.shipments.getById.invalidate({ id: shipmentId }), utils.admin.shipments.list.invalidate()]); };
-  return <CompletionUI key={shipmentId} staff shipmentId={shipmentId} shipmentNo={shipmentNo} status={status} completion={query.data} loading={query.isLoading} loadError={!user ? "請先登入具集運權限帳戶。" : query.error?.message} pending={mutation.isPending} confirm={input => mutation.mutateAsync(input)} refresh={refresh} />;
+  return <CompletionUI key={shipmentId} staff shipmentId={shipmentId} shipmentNo={shipmentNo} status={status} completion={query.data} loading={query.isLoading} loadError={!user ? "請先登入具集運權限帳戶。" : query.error?.message} pending={mutation.isPending} confirm={input => mutation.mutateAsync(input)} refresh={refresh} onSafetyChange={onSafetyChange} />;
 }

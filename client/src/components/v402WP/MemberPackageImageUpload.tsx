@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { resolveAuthApiUrl } from "@/lib/managementAuth";
@@ -49,7 +50,7 @@ export function MemberPackageImageUpload({ value, onChange, isCurrent, disabled 
     finally { lock.current = false; abort.current = null; if (current()) { setBusy(false); latest.current.onBusyChange(false); } }
   };
   return <section aria-label="補件商品照片" className="space-y-2">
-    <p>商品照片（{value.length}/5）；照片加入畫面不等於補件已送出。</p>
+    <p>商品照片（{value.length}<UiText id="copy.3fa24085da3e30c65eff" fallback={"/5）；照片加入畫面不等於補件已送出。"} /></p>
     <div className="flex gap-2 flex-wrap">{value.map((url, index) => <div key={`${url}:${index}`}><img src={url} alt={`補件商品照片 ${index + 1}`} className="h-20 w-20 object-cover"/><Button type="button" variant="outline" disabled={disabled || busy} aria-label={`移除補件照片 ${index + 1}`} onClick={() => { if (current() && !lock.current && !latest.current.disabled) onChange(value.filter((_, i) => i !== index)); }}>移除</Button></div>)}</div>
     <input ref={input} aria-label="選擇補件照片檔案" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif" multiple disabled={disabled || busy || value.length >= 5} onChange={upload} className="hidden"/>
     <Button type="button" variant="outline" disabled={disabled || busy || value.length >= 5} onClick={() => { if (current() && !lock.current) input.current?.click(); }}>{busy ? "上傳中…" : "選擇補件照片"}</Button>

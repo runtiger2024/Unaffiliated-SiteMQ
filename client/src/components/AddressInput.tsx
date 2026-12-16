@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useState, useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
@@ -58,11 +59,11 @@ function AddressField({ value, defaultAddress = '', onAddressChange, onRemoteDet
     <div className="flex flex-wrap items-end gap-2"><label htmlFor={`${id}-postal`} className="space-y-1">郵遞區號輔助（選填）<input id={`${id}-postal`} aria-label="郵遞區號輔助" inputMode="numeric" maxLength={10} value={postal} onChange={event => { setPostal(event.target.value); setPostalError(''); }} className="block min-h-11 rounded-md border px-3 text-base" /></label><Button type="button" variant="outline" onClick={() => { const result = applyAddressPostalCode(address, postal); if (result.error) setPostalError(result.error); else edit(result.address); }}>套用郵遞區號</Button></div>
     {postalError && <p role="alert">{postalError}</p>}
     {showRemoteBadge && <div id={`${id}-status`} aria-live="polite" role="status" className="space-y-2">
-      {!complete && address.trim() ? <p>請補齊縣市、行政區與門牌；村里巷弄地址也可使用。</p> : null}
-      {!address.trim() ? <p>請填寫完整地址。</p> : detection.detecting ? <p>地址已變更，派送費需重新確認。</p> : detection.error ? <p>派送費尚未確認，請重新判別或聯絡客服。</p> : !usableAddressCallback(detection.result) ? <p>派送費尚未確認，請補充完整地址、重新判別或聯絡客服。</p> : null}
-      {staleManual ? <p>派送費率已更新，請重新判別地址或重新選擇派送地區。</p> : boundManual ? <p>已手動確認：{boundManual.result.label}，參考派送費率 NT${boundManual.result.fee}/CBM；正式費用依本單預覽。</p> : detection.result ? <RemoteAreaBadge {...detection.result} /> : <RemoteDeliveryNotice />}
+      {!complete && address.trim() ? <p><UiText id="copy.f1b765f467eb93aa2a69" fallback={"請補齊縣市、行政區與門牌；村里巷弄地址也可使用。"} /></p> : null}
+      {!address.trim() ? <p>請填寫完整地址。</p> : detection.detecting ? <p><UiText id="copy.b444556cd76b213316fb" fallback={"地址已變更，派送費需重新確認。"} /></p> : detection.error ? <p><UiText id="copy.9109c11d68df4b96d2cf" fallback={"派送費尚未確認，請重新判別或聯絡客服。"} /></p> : !usableAddressCallback(detection.result) ? <p><UiText id="copy.10a4a73d45cc455db749" fallback={"派送費尚未確認，請補充完整地址、重新判別或聯絡客服。"} /></p> : null}
+      {staleManual ? <p><UiText id="copy.9a2c7b80a70d53f88618" fallback={"派送費率已更新，請重新判別地址或重新選擇派送地區。"} /></p> : boundManual ? <p>已手動確認：{boundManual.result.label}，參考派送費率 NT${boundManual.result.fee}<UiText id="copy.6cc5a8ad356a17f4e8d9" fallback={"/CBM；正式費用依本單預覽。"} /></p> : detection.result ? <RemoteAreaBadge {...detection.result} /> : <RemoteDeliveryNotice />}
       {!!address.trim() && <Button type="button" variant="outline" busy={detection.detecting} onClick={() => { if (!current()) return; detection.invalidate(); setManual(null); callbacks.current.onRemoteDetected?.(null); setRetry(previous => previous + 1); if (shipmentDelivery) void manualOptions.refetch?.().catch(() => undefined); }}>重新判別地址</Button>}
-      {shipmentDelivery && manualOptions.data && <label className="block space-y-1">手動選擇派送地區（自行核對後確認）<select aria-label="手動選擇派送地區" className="block min-h-11 border rounded px-3 text-base w-full" value={boundManual && !staleManual ? boundManual.result.remoteSelection?.optionId ?? '' : ''} disabled={!complete || manualOptions.isFetching || manualOptions.isError} onChange={event => {
+      {shipmentDelivery && manualOptions.data && <label className="block space-y-1"><UiText id="copy.0ea66ddfe25b82d49cab" fallback={"手動選擇派送地區（自行核對後確認）"} /><select aria-label="手動選擇派送地區" className="block min-h-11 border rounded px-3 text-base w-full" value={boundManual && !staleManual ? boundManual.result.remoteSelection?.optionId ?? '' : ''} disabled={!complete || manualOptions.isFetching || manualOptions.isError} onChange={event => {
         if (!current() || !complete) return;
         const data = manualOptions.data, option = data?.manualOptions.find(item => item.id === event.target.value);
         if (!data || !/^[a-f0-9]{64}$/.test(data.configRevision) || !option || option.requiresConfirmation || option.fee === null || !Number.isFinite(option.fee) || option.fee < 0) return;

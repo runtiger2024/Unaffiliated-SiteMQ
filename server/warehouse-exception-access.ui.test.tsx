@@ -23,6 +23,8 @@ const emptyList = { items: [], total: 0, page: 1, limit: 30, hasMore: false };
 const caseRow = { id: 9, packageId: 5, trackingNumber: 'SYNTHETIC-CASE-9', status: 'OPEN', revision: 7, originalWarehouseId: 2, observedWarehouseId: 2, responsibleWarehouseId: null, assigneeId: null, reason: '標籤待核對', createdAt: new Date('2026-11-28T00:00:00Z') };
 const rpc: Record<string, (...args: any[]) => any> = {
   'auth.me': () => auth,
+  'public.uiText': () => ({ revision: 0, entries: [] }),
+  'admin.uiText.list': () => ({ revision: 0, entries: [] }),
   'adminRoles.myPermissions': (...args) => io.permissions(...args),
   'admin.warehouseExceptions.list': (...args) => io.list(...args),
   'admin.warehouseExceptions.get': (...args) => io.detail(...args),
@@ -73,7 +75,7 @@ beforeEach(async () => {
   })] });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); dispose(); qc.clear(); dom.window.close(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); dispose(); qc.clear(); await settle(); dom.window.close(); vi.unstubAllGlobals(); });
 
 describe('exception permission gate: actual DOM, cache, fresh permissions and session resets', () => {
   it.each([
@@ -106,7 +108,7 @@ describe('exception permission gate: actual DOM, cache, fresh permissions and se
   it('permission failure is honest, safely retryable and never a fake empty list or leaked raw error', async () => {
     io.permissions.mockRejectedValueOnce(new Error('secret SQL credential provider unavailable')); await mount();
     expect(text()).toContain('暫時無法取得異常包裹處理權限'); expect(text()).not.toContain('目前沒有符合條件的案件'); expect(text()).not.toContain('secret'); expectNoContentRPCs();
-    io.permissions.mockResolvedValue(['warehouses']); await click('重新整理'); await settle(); expect(io.permissions).toHaveBeenCalledTimes(2); expect(io.list).toHaveBeenCalledOnce(); expectNoWrites();
+    io.permissions.mockResolvedValue(['warehouses']); await click('重新整理'); await settle(); expect(io.permissions).toHaveBeenCalledTimes(3); expect(qc.getQueryCache().getAll().some(query => !!(query.queryKey[1] as any)?.uiTextScope)).toBe(true); expect(io.list).toHaveBeenCalledOnce(); expectNoWrites();
   });
   it('logout before late grant never mounts content or reads under the logged-out scope', async () => {
     const read = deferred<string[]>(); io.permissions.mockReturnValue(read.promise); await mount({ packageId: 5 });
@@ -174,5 +176,21 @@ describe('authorized exception operations and Taiwan copy remain intact in actua
   it('initial list failure still offers GET retry, never claims a successful empty list', async () => {
     auth.role = 'admin'; io.list.mockRejectedValueOnce(new Error('synthetic list unavailable')); await mount(); expect(text()).not.toContain('目前沒有符合條件的案件');
     await click('重新整理'); expect(io.list).toHaveBeenCalledTimes(2); expect(text()).toContain('目前沒有符合條件的案件'); expectNoWrites();
+  });
+});
+
+
+describe('exception record workspaces preserve original operation', () => {
+  it('case selection opens an individual record, retains draft through history and cancels dirty return', async () => {
+    auth.role = 'admin'; io.list.mockResolvedValue({ ...emptyList, items: [caseRow], total: 1 }); await mount(); await click('查看例外案件 9'); await settle();
+    expect(host.querySelector('[data-admin-record]')).not.toBeNull(); await change('[aria-label="例外原因"]', '保留核對原因');
+    const input = host.querySelector('[aria-label="例外原因"]') as HTMLTextAreaElement;
+    await click('資料與處理紀錄'); expect(input.isConnected).toBe(true); await click('處理案件'); expect(input.value).toBe('保留核對原因');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false); await click('返回異常案件清單'); expect(confirm).toHaveBeenCalled(); expect(input.isConnected).toBe(true); expectNoWrites(); confirm.mockRestore();
+  });
+  it('unknown original create keeps the record and blocks return without resending', async () => {
+    auth.role = 'admin'; io.create.mockRejectedValue(new Error('synthetic connection interrupted')); await mount({ packageId: 5, observedWarehouseId: 2 });
+    await click('登記異常包裹'); await change('[aria-label="例外原因"]', '核對後登記'); await click('預覽例外操作'); await click('最後確認例外操作'); await settle();
+    expect(io.create).toHaveBeenCalledOnce(); expect(button('返回異常案件清單').disabled).toBe(true); expect(host.querySelector('[data-admin-record]')).not.toBeNull(); expect(io.append).not.toHaveBeenCalled();
   });
 });

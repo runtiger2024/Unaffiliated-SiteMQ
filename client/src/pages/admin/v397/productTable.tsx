@@ -1,5 +1,16 @@
+import { UiText } from "@/components/UiText";
 import { useState } from "react";
+import {
+  AdminActionBar,
+  AdminRecordShell,
+  useAdminLeaveGuard,
+} from "@/components/admin/AdminWorkspaces";
+import {
+  useWorkspace11State,
+  type Workspace11StateChange,
+} from "@/components/admin/workspace-11-state";
 import { trpc } from "@/lib/trpc";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import type { MallAdminProductDTO, MallAdminSkuDTO } from "@shared/mall";
 import type {
@@ -18,7 +29,6 @@ import {
   type ProductInlineDraft,
   type SkuInlineDraft,
 } from "./productHelpers";
-import { ProductCostPanel, ProductPromotionPanel } from "./productSpecialForms";
 interface SkuEdit {
   product: MallAdminProductDTO;
   sku: MallAdminSkuDTO;
@@ -42,8 +52,12 @@ export function ProductBulkPreview({
         全批原子預覽 · {preview.skus.length} SKU／{preview.products.length} 商品
       </h3>
       <p>
-        原值 →
-        新值；版本與預留量將在提交交易再次檢查。任何一筆錯誤，全批不寫入，不會部分成功。
+        <UiText
+          id="copy.29979bf5af1817b5c1dd"
+          fallback={
+            "原值 → 新值；版本與預留量將在提交交易再次檢查。任何一筆錯誤，全批不寫入，不會部分成功。"
+          }
+        />
       </p>
       {preview.skus.map(row => (
         <div
@@ -86,7 +100,12 @@ export function ProductBulkPreview({
           role="alert"
           className="rounded-xl bg-red-50 p-3 font-bold text-red-900"
         >
-          <p>全批拒絕；請修正全部錯誤後重新預覽。</p>
+          <p>
+            <UiText
+              id="copy.71df1cd793204e05337f"
+              fallback={"全批拒絕；請修正全部錯誤後重新預覽。"}
+            />
+          </p>
           {preview.errors.map((e, i) => (
             <p key={i}>
               {e.entity} #{e.id} · {e.field ?? "整筆"} · {e.code}：{e.message}
@@ -103,11 +122,17 @@ export function ProductTable({
   canCosts,
   edit,
   onChanged,
+  onStateChange,
 }: {
   products: MallAdminProductDTO[];
   busy: boolean;
   canCosts: boolean;
-  edit: (p: MallAdminProductDTO) => void;
+  edit: (
+    p: MallAdminProductDTO,
+    work?: "promotion" | "cost",
+    skuId?: number
+  ) => void;
+  onStateChange?: Workspace11StateChange;
   onChanged: () => Promise<void>;
 }) {
   const [skuEdits, setSkuEdits] = useState<Record<number, SkuEdit>>({});
@@ -122,10 +147,7 @@ export function ProductTable({
     preorderLimit: "",
     isActive: "keep",
   });
-  const [special, setSpecial] = useState<{
-    sku: MallAdminSkuDTO;
-    type: "cost" | "promotion";
-  } | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [frozen, setFrozen] = useState<{
     input: MallBulkInput;
     preview: MallBulkPreviewDTO;
@@ -194,6 +216,7 @@ export function ProductTable({
       });
       const result = await preview.mutateAsync(input);
       setFrozen({ input, preview: result });
+      setPreviewOpen(true);
     } catch (error) {
       setFailure(`${errorMessage(error)}；全批未提交。`);
     } finally {
@@ -254,133 +277,163 @@ export function ProductTable({
   };
   const staged =
     Object.keys(skuEdits).length + Object.keys(productEdits).length;
+  useWorkspace11State(
+    onStateChange,
+    !!staged || !!reason.trim(),
+    working || preview.isPending || update.isPending || uncertain
+  );
+  useAdminLeaveGuard(
+    !!staged || !!reason.trim(),
+    working || preview.isPending || update.isPending || uncertain
+  );
   return (
     <div className="space-y-4">
-      <section className="space-y-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-        <h2 className="font-bold">列內編輯與全批調整</h2>
-        <p className="text-sm leading-6">
-          已選 {Object.keys(skuEdits).length} SKU／
-          {Object.keys(productEdits).length}{" "}
-          商品。庫存預設「差額」；選取時凍結原值和雙版號，背景重載不自動合併。圖片、影片、描述、倉、活動與成本使用專用編輯器。
-        </p>
-        <fieldset
-          disabled={locked}
-          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-        >
-          <Field
-            label="批量庫存差額（加／減）"
-            value={batch.stockDelta}
-            onChange={stockDelta => setBatch(b => ({ ...b, stockDelta }))}
-          />
-          <Field
-            label="批量送倉原價（空白不改）"
-            value={batch.warehousePrice}
-            onChange={warehousePrice =>
-              setBatch(b => ({ ...b, warehousePrice }))
-            }
-          />
-          <Field
-            label="批量直送原價（空白不改）"
-            value={batch.directPrice}
-            onChange={directPrice => setBatch(b => ({ ...b, directPrice }))}
-          />
-          <Field
-            label="批量預購上限（空白不改）"
-            value={batch.preorderLimit}
-            onChange={preorderLimit => setBatch(b => ({ ...b, preorderLimit }))}
-          />
-          <label className="space-y-2 text-sm font-medium">
-            批量SKU啟停
-            <select
-              aria-label="批量SKU啟停"
-              value={batch.isActive}
-              onChange={e =>
-                setBatch(b => ({ ...b, isActive: e.target.value }))
-              }
-              className="block min-h-11 w-full rounded-xl border bg-white px-3"
+      <div
+        hidden={previewOpen && !!frozen}
+        inert={previewOpen && !!frozen ? true : undefined}
+      >
+        {!!staged && (
+          <section className="space-y-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <h2 className="font-bold">列內編輯與全批調整</h2>
+            <p className="text-sm leading-6">
+              已選 {Object.keys(skuEdits).length} SKU／
+              {Object.keys(productEdits).length}{" "}
+              <UiText
+                id="copy.c481749d20d83d9fa704"
+                fallback={
+                  "商品。庫存預設「差額」；選取時凍結原值和雙版號，背景重載不自動合併。圖片、影片、描述、倉、活動與成本使用專用編輯器。"
+                }
+              />
+            </p>
+            <fieldset
+              disabled={locked}
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
             >
-              <option value="keep">保持原狀</option>
-              <option value="active">啟用</option>
-              <option value="inactive">停用</option>
-            </select>
-          </label>
-          <Field
-            label="本次變更原因（必填）"
-            required
-            value={reason}
-            onChange={v => {
-              setReason(v);
-              resetPreview();
-            }}
-          />
-        </fieldset>
-        <div className="flex flex-wrap gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            className={actionClass}
-            disabled={locked || !Object.keys(skuEdits).length}
-            onClick={() => {
-              resetPreview();
-              setSkuEdits(rows =>
-                Object.fromEntries(
-                  Object.entries(rows).map(([id, e]) => [
-                    id,
-                    {
-                      ...e,
-                      draft: {
-                        ...e.draft,
-                        stockDelta: batch.stockDelta,
-                        ...(batch.warehousePrice.trim()
-                          ? { warehousePrice: batch.warehousePrice }
-                          : {}),
-                        ...(batch.directPrice.trim()
-                          ? { directPrice: batch.directPrice }
-                          : {}),
-                        ...(batch.preorderLimit.trim()
-                          ? { preorderLimit: batch.preorderLimit }
-                          : {}),
-                        ...(batch.isActive !== "keep"
-                          ? { isActive: batch.isActive === "active" }
-                          : {}),
-                      },
-                    },
-                  ])
-                )
-              );
-            }}
-          >
-            套用到已選SKU草稿（未儲存）
-          </Button>
-          <Button
-            type="button"
-            className={`${actionClass} bg-blue-700 text-white`}
-            disabled={locked || !staged}
-            onClick={() => void requestPreview()}
-          >
-            預覽全批 {staged} 筆修改
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className={actionClass}
-            disabled={locked || !staged}
-            onClick={() => {
-              setSkuEdits({});
-              setProductEdits({});
-              resetPreview();
-            }}
-          >
-            取消全批草稿
-          </Button>
-        </div>
-      </section>
+              <Field
+                label="批量庫存差額（加／減）"
+                value={batch.stockDelta}
+                onChange={stockDelta => setBatch(b => ({ ...b, stockDelta }))}
+              />
+              <Field
+                label="批量送倉原價（空白不改）"
+                value={batch.warehousePrice}
+                onChange={warehousePrice =>
+                  setBatch(b => ({ ...b, warehousePrice }))
+                }
+              />
+              <Field
+                label="批量直送原價（空白不改）"
+                value={batch.directPrice}
+                onChange={directPrice => setBatch(b => ({ ...b, directPrice }))}
+              />
+              <Field
+                label="批量預購上限（空白不改）"
+                value={batch.preorderLimit}
+                onChange={preorderLimit =>
+                  setBatch(b => ({ ...b, preorderLimit }))
+                }
+              />
+              <label className="space-y-2 text-sm font-medium">
+                批量SKU啟停
+                <select
+                  aria-label="批量SKU啟停"
+                  value={batch.isActive}
+                  onChange={e =>
+                    setBatch(b => ({ ...b, isActive: e.target.value }))
+                  }
+                  className="block min-h-11 w-full rounded-xl border bg-white px-3"
+                >
+                  <option value="keep">保持原狀</option>
+                  <option value="active">啟用</option>
+                  <option value="inactive">停用</option>
+                </select>
+              </label>
+              <Field
+                label="本次變更原因（必填）"
+                required
+                value={reason}
+                onChange={v => {
+                  setReason(v);
+                  resetPreview();
+                }}
+              />
+            </fieldset>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                className={actionClass}
+                disabled={locked || !Object.keys(skuEdits).length}
+                onClick={() => {
+                  resetPreview();
+                  setSkuEdits(rows =>
+                    Object.fromEntries(
+                      Object.entries(rows).map(([id, e]) => [
+                        id,
+                        {
+                          ...e,
+                          draft: {
+                            ...e.draft,
+                            stockDelta: batch.stockDelta,
+                            ...(batch.warehousePrice.trim()
+                              ? { warehousePrice: batch.warehousePrice }
+                              : {}),
+                            ...(batch.directPrice.trim()
+                              ? { directPrice: batch.directPrice }
+                              : {}),
+                            ...(batch.preorderLimit.trim()
+                              ? { preorderLimit: batch.preorderLimit }
+                              : {}),
+                            ...(batch.isActive !== "keep"
+                              ? { isActive: batch.isActive === "active" }
+                              : {}),
+                          },
+                        },
+                      ])
+                    )
+                  );
+                }}
+              >
+                <UiText
+                  id="copy.0170d98192b31a5e501d"
+                  fallback={"套用到已選SKU草稿（未儲存）"}
+                />
+              </Button>
+              <Button
+                type="button"
+                className={`${actionClass} bg-blue-700 text-white`}
+                disabled={locked || !staged}
+                onClick={() => void requestPreview()}
+              >
+                預覽全批 {staged} 筆修改
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className={actionClass}
+                disabled={locked || !staged}
+                onClick={() => {
+                  setSkuEdits({});
+                  setProductEdits({});
+                  resetPreview();
+                }}
+              >
+                取消全批草稿
+              </Button>
+            </div>
+          </section>
+        )}
+      </div>
       {failure && (
         <p
           role="alert"
           className="rounded-xl border border-red-200 bg-red-50 p-4 font-bold text-red-900"
         >
-          {failure} 版號或庫存衝突請取消並重新載入，不自動合併。
+          {failure}
+          <UiText
+            id="copy.f345d88f5616a1aa1278"
+            fallback={"版號或庫存衝突請取消並重新載入，不自動合併。"}
+          />
         </p>
       )}
       {success && (
@@ -389,108 +442,104 @@ export function ProductTable({
         </p>
       )}
       {frozen && (
-        <>
-          <ProductBulkPreview preview={frozen.preview} />
-          <div className="flex flex-wrap gap-3">
-            <Button
-              type="button"
-              className={`${actionClass} bg-blue-700 text-white`}
-              disabled={
-                mutationBusy ||
-                !frozen.preview.canApply ||
-                !!frozen.preview.errors.length
-              }
-              onClick={() => void confirm()}
-            >
-              二次確認：全批原子儲存
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={locked}
-              className={actionClass}
-              onClick={() => setFrozen(null)}
-            >
-              返回修改，不提交
-            </Button>
-          </div>
-        </>
-      )}
-      <table
-        className="block w-full border-separate border-spacing-y-3 lg:table"
-        aria-label="商品與SKU列內編輯"
-      >
-        <thead className="hidden lg:table-header-group">
-          <tr className="text-left text-sm text-blue-900">
-            <th className="p-3">商品／SKU</th>
-            <th className="p-3">雙配送原售價</th>
-            <th className="p-3">庫存／預購預留</th>
-            <th className="p-3">狀態／操作</th>
-          </tr>
-        </thead>
-        <tbody className="block lg:table-row-group">
-          {products.map(p => (
-            <ProductRows
-              key={p.id}
-              product={p}
-              skuEdits={skuEdits}
-              productEdit={productEdits[p.id]}
-              locked={locked}
-              canCosts={canCosts}
-              onEdit={() => edit(p)}
-              onProductStart={() => {
-                resetPreview();
-                setProductEdits(rows => ({
-                  ...rows,
-                  [p.id]: { product: p, draft: productInlineDraft(p) },
-                }));
-              }}
-              onProductPatch={v => patchProduct(p.id, v)}
-              onProductCancel={() => cancelProduct(p.id)}
-              onProductSave={() => void requestPreview({ productId: p.id })}
-              onSkuStart={sku => {
-                resetPreview();
-                setSkuEdits(rows => ({
-                  ...rows,
-                  [sku.id]: { product: p, sku, draft: skuInlineDraft(sku) },
-                }));
-              }}
-              onSkuPatch={patchSku}
-              onSkuCancel={cancelSku}
-              onSkuSave={id => void requestPreview({ skuId: id })}
-              onSpecial={(sku, type) => setSpecial({ sku, type })}
-            />
-          ))}
-        </tbody>
-      </table>
-      {special && (
-        <section className="space-y-3">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={locked}
-            className={actionClass}
-            onClick={() => setSpecial(null)}
+        <section hidden={!previewOpen} inert={!previewOpen ? true : undefined}>
+          <AdminRecordShell
+            title="核對全批商品與規格修改"
+            summary="請逐筆核對下列全部變更，再二次確認儲存。活動與成本不包含在本次批改。"
+            onBack={() => setPreviewOpen(false)}
+            blocked={mutationBusy || uncertain}
           >
-            關閉SKU專用表單
-          </Button>
-          {special.type === "cost" ? (
-            canCosts && (
-              <ProductCostPanel
-                key={special.sku.id}
-                sku={special.sku}
-                onChanged={onChanged}
-              />
-            )
-          ) : (
-            <ProductPromotionPanel
-              key={special.sku.id}
-              sku={special.sku}
-              onChanged={onChanged}
-            />
-          )}
+            <ProductBulkPreview preview={frozen.preview} />
+            <AdminActionBar>
+              <Button
+                type="button"
+                className={`${actionClass} bg-blue-700 text-white`}
+                disabled={
+                  mutationBusy ||
+                  !frozen.preview.canApply ||
+                  !!frozen.preview.errors.length
+                }
+                onClick={() => void confirm()}
+              >
+                二次確認：全批原子儲存
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked}
+                className={actionClass}
+                onClick={() => {
+                  setFrozen(null);
+                  setPreviewOpen(false);
+                }}
+              >
+                返回修改，不提交
+              </Button>
+            </AdminActionBar>
+          </AdminRecordShell>
         </section>
       )}
+      {!previewOpen && frozen && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setPreviewOpen(true)}
+        >
+          查看原全批預覽
+        </Button>
+      )}
+      <div
+        hidden={previewOpen && !!frozen}
+        inert={previewOpen && !!frozen ? true : undefined}
+      >
+        <table
+          className="block w-full border-separate border-spacing-y-3 lg:table"
+          aria-label="商品與SKU列內編輯"
+        >
+          <thead className="hidden lg:table-header-group">
+            <tr className="text-left text-sm text-blue-900">
+              <th className="p-3">商品／SKU</th>
+              <th className="p-3">雙配送原售價</th>
+              <th className="p-3">庫存／預購預留</th>
+              <th className="p-3">狀態／操作</th>
+            </tr>
+          </thead>
+          <tbody className="block lg:table-row-group">
+            {products.map(p => (
+              <ProductRows
+                key={p.id}
+                product={p}
+                skuEdits={skuEdits}
+                productEdit={productEdits[p.id]}
+                locked={locked}
+                canCosts={canCosts}
+                onEdit={() => edit(p)}
+                onProductStart={() => {
+                  resetPreview();
+                  setProductEdits(rows => ({
+                    ...rows,
+                    [p.id]: { product: p, draft: productInlineDraft(p) },
+                  }));
+                }}
+                onProductPatch={v => patchProduct(p.id, v)}
+                onProductCancel={() => cancelProduct(p.id)}
+                onProductSave={() => void requestPreview({ productId: p.id })}
+                onSkuStart={sku => {
+                  resetPreview();
+                  setSkuEdits(rows => ({
+                    ...rows,
+                    [sku.id]: { product: p, sku, draft: skuInlineDraft(sku) },
+                  }));
+                }}
+                onSkuPatch={patchSku}
+                onSkuCancel={cancelSku}
+                onSkuSave={id => void requestPreview({ skuId: id })}
+                onSpecial={(sku, type) => edit(p, type, sku.id)}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -546,7 +595,7 @@ function ProductRows({
             disabled={locked}
             onClick={onEdit}
           >
-            完整編輯／影片
+            編輯商品／規格
           </Button>
         </td>
         <td className={cell}>
@@ -566,12 +615,18 @@ function ProductRows({
         <td className={cell}>
           {productEdit ? (
             <>
-              <Check
-                label={`${p.name} 上架`}
-                checked={productEdit.draft.isActive}
-                disabled={locked}
-                onChange={isActive => onProductPatch({ isActive })}
-              />
+              <label className="flex min-h-11 items-center gap-3">
+                <Switch
+                  aria-label={`${p.name} 上架`}
+                  checked={productEdit.draft.isActive}
+                  disabled={locked}
+                  onCheckedChange={isActive => onProductPatch({ isActive })}
+                />
+                <span>
+                  {productEdit.draft.isActive ? "上架" : "下架"}
+                  （批改確認後生效）
+                </span>
+              </label>
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
@@ -701,12 +756,19 @@ function ProductRows({
             <td className={cell}>
               {e ? (
                 <>
-                  <Check
-                    label={`${sku.skuCode} 啟用`}
-                    disabled={locked}
-                    checked={e.draft.isActive}
-                    onChange={isActive => onSkuPatch(sku.id, { isActive })}
-                  />
+                  <label className="flex min-h-11 items-center gap-3">
+                    <Switch
+                      aria-label={`${sku.skuCode} 啟用`}
+                      disabled={locked}
+                      checked={e.draft.isActive}
+                      onCheckedChange={isActive =>
+                        onSkuPatch(sku.id, { isActive })
+                      }
+                    />
+                    <span>
+                      {e.draft.isActive ? "已啟用" : "已停用"}（批改確認後生效）
+                    </span>
+                  </label>
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"

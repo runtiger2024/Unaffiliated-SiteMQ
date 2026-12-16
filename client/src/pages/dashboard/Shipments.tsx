@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { ShipmentPrimaryStatus, ShipmentCancellationSummary } from "@/components/shipmentActions/ShipmentPrimaryStatus";
 import { hasPrimaryCancellation, shipmentPrimaryStatus } from "@shared/shipmentCancellationDisplay";
 import { AdditionalServices } from '@/components/AdditionalServices';
@@ -69,15 +70,15 @@ export default function Shipments() {
   );
 }
 
-function SessionShipments() { const session = useWSSession(); return session.accountId === null ? (<p>請登入後查看本人集運單。</p> ): (<ShipmentsContent key={`${session.accountId}:${session.epoch}`} />); }
+function SessionShipments() { const session = useWSSession(); return session.accountId === null ? (<p><UiText id="copy.b1b3e7d295b41451bae9" fallback={"請登入後查看本人集運單。"} /></p> ): (<ShipmentsContent key={`${session.accountId}:${session.epoch}`} />); }
 export function Timeline({ shipment, pending = false ,}: { shipment: TimelineDisplayInput & { cancellation?: import("@shared/shipmentCancellationDisplay").ShipmentCancellationDisplay }; pending?: boolean ;}) {
   const display = shipmentTimelineDisplay(shipment);
   return (<section aria-label="物流進度" className="space-y-3 py-2">
     <p className="text-sm">目前狀態：{shipmentPrimaryStatus(shipment, shipmentDisplayLabel(shipment.status, pending))}</p>
     <div className="flex flex-wrap gap-3">{display.stages.map(stage => { const Icon = shipmentIcons[stage.icon]; return (<div key={stage.status} className={`min-w-0 max-w-full rounded-lg border px-3 py-2 text-center ${stage.current ? "border-primary bg-primary/5 text-primary" : "text-muted-foreground"}`} aria-label={`${stage.label}，${stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}`}><Icon className="w-5 h-5 mx-auto" /><p className="text-xs mt-1">{stage.label}</p><p className="text-xs mt-1">{stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}</p></div>); })}</div>
     <h4 className="text-sm font-medium">物流歷程</h4>
-    {display.events.length ? (<ol className="space-y-2">{display.events.map(event => (<li key={event.key} className="text-sm flex flex-wrap gap-2"><span>{event.label}</span><time dateTime={event.occurredAt} className="text-muted-foreground">{formatShipmentInstant(event.occurredAt) ?? "未提供"}</time>{event.publicReason && <span>{event.publicReason}</span>}</li>))}</ol> ): (<p className="text-sm text-muted-foreground">尚無可顯示的物流歷程，請依目前狀態查看進度。</p>)}
-    {["RETURNED", "CANCELLED"].includes(shipment.status) ? (<p className="text-sm">此集運單已退回或取消，請到包裹清單確認後續安排。</p> ): null}
+    {display.events.length ? (<ol className="space-y-2">{display.events.map(event => (<li key={event.key} className="text-sm flex flex-wrap gap-2"><span>{event.label}</span><time dateTime={event.occurredAt} className="text-muted-foreground">{formatShipmentInstant(event.occurredAt) ?? "未提供"}</time>{event.publicReason && <span>{event.publicReason}</span>}</li>))}</ol> ): (<p className="text-sm text-muted-foreground"><UiText id="copy.856dc92f34bd621b1da1" fallback={"尚無可顯示的物流歷程，請依目前狀態查看進度。"} /></p>)}
+    {["RETURNED", "CANCELLED"].includes(shipment.status) ? (<p className="text-sm"><UiText id="copy.64464869a852a8965853" fallback={"此集運單已退回或取消，請到包裹清單確認後續安排。"} /></p> ): null}
   </section>);
 }
 
@@ -184,7 +185,7 @@ export function ShipmentsContent() {
                 <ShieldAlert className="h-5 w-5" />
                 免責聲明
               </DialogTitle>
-              <DialogDescription>下單前請務必詳閱以下條款，訂單提交並完成付款即視為您已充分閱讀、理解並同意本聲明全部內容。</DialogDescription>
+              <DialogDescription><UiText id="copy.50c2bcbac0cddce3edd5" fallback={"下單前請務必詳閱以下條款，訂單提交並完成付款即視為您已充分閱讀、理解並同意本聲明全部內容。"} /></DialogDescription>
             </DialogHeader>
             <div className="space-y-3 text-sm">
               {disclaimerLoading ? (
@@ -203,9 +204,7 @@ export function ShipmentsContent() {
                 onCheckedChange={v => setDisclaimerAgreed(!!v)}
                 className="mt-0.5"
               />
-              <label htmlFor="disclaimer-agree" className="text-sm font-medium cursor-pointer leading-relaxed">
-                我已詳細閱讀並充分理解以上免責聲明，同意接受上述所有條款約定。
-              </label>
+              <label htmlFor="disclaimer-agree" className="text-sm font-medium cursor-pointer leading-relaxed"><UiText id="copy.49ef11150ff2409468a8" fallback={"我已詳細閱讀並充分理解以上免責聲明，同意接受上述所有條款約定。"} /></label>
             </div>
             <DialogFooter className="gap-2">
               <Button variant="outline" onClick={() => { setShowDisclaimer(false); setDisclaimerAgreed(false); }}>{t("取消")}</Button>
@@ -224,7 +223,7 @@ export function ShipmentsContent() {
         <Dialog open={showCreate} onOpenChange={o => { setShowCreate(o); }} key={showCreate ? `wizard-${preSelectedPkgIds.join("-")}` : "wizard-closed"}>
           <DialogContent className="w-[calc(100vw-2rem)] max-w-[42rem] sm:max-w-[42rem] min-w-0 max-h-[90dvh] overflow-y-auto p-0 [overflow-wrap:anywhere] [&>*]:min-w-0 [&>[data-slot=dialog-close]]:min-w-[44px] [&>[data-slot=dialog-close]]:min-h-[44px] [&>[data-slot=dialog-close]]:flex [&>[data-slot=dialog-close]]:items-center [&>[data-slot=dialog-close]]:justify-center">
             <DialogTitle className="sr-only">{t("建立集運單")}</DialogTitle>
-            <DialogDescription className="sr-only">選擇包裹並填寫收件人資訊以建立集運單</DialogDescription>
+            <DialogDescription className="sr-only"><UiText id="copy.df184864dc4f57d72b0d" fallback={"選擇包裹並填寫收件人資訊以建立集運單"} /></DialogDescription>
             <CreateShipmentWizard onClose={() => { setShowCreate(false); setPreSelectedPkgIds([]); }} initialPackageIds={preSelectedPkgIds} disclaimerAgreedByUser={true} />
           </DialogContent>
         </Dialog>
@@ -529,7 +528,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
           <ShieldAlert className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-amber-800 dark:text-amber-300">發票寄送 Email</p>
-            <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">{invoiceDeliveryEmail === undefined ? "暫時無法確認發票寄送 Email，請至個人資料確認。" : invoiceDeliveryEmail ? `新發票預設寄送至 ${invoiceDeliveryEmail}；請確認地址正確。` : "尚未設定發票寄送 Email，請至個人資料填寫並再次確認。"} 寄送地址確認不等於身份 Email 驗證，亦不代表本單已付款或已開票。</p>
+            <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">{invoiceDeliveryEmail === undefined ? "暫時無法確認發票寄送 Email，請至個人資料確認。" : invoiceDeliveryEmail ? `新發票預設寄送至 ${invoiceDeliveryEmail}；請確認地址正確。` : "尚未設定發票寄送 Email，請至個人資料填寫並再次確認。"}<UiText id="copy.e01f2805c782c204b145" fallback={"寄送地址確認不等於身份 Email 驗證，亦不代表本單已付款或已開票。"} /></p>
           </div>
           <a href="/dashboard/profile" className="shrink-0 text-xs font-medium text-amber-700 dark:text-amber-300 underline underline-offset-2 hover:no-underline">
             確認寄送資料
@@ -604,7 +603,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
             ) : (
               <div className="text-center py-8">
                 <Package className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
-                <p className="text-sm text-muted-foreground">目前沒有已入庫的包裹可以集運</p>
+                <p className="text-sm text-muted-foreground"><UiText id="copy.7dda1e33fc3fd4139cc6" fallback={"目前沒有已入庫的包裹可以集運"} /></p>
               </div>
             )}
             <div className="flex justify-end gap-2 pt-2">
@@ -638,8 +637,8 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 <span className="min-w-0">設定為常用收件人</span>
               </Button>
             </div>
-            {recipientSave.savedCurrent && <p role="status" className="text-sm text-primary">已保存為常用收件人，未變更預設收件人。</p>}
-            {recipientSave.savedPrevious && <p role="status" className="text-sm text-primary">先前送出的收件資料已保存；目前表單內容不同，尚未保存。</p>}
+            {recipientSave.savedCurrent && <p role="status" className="text-sm text-primary"><UiText id="copy.4ecb95bedbd08827f4f6" fallback={"已保存為常用收件人，未變更預設收件人。"} /></p>}
+            {recipientSave.savedPrevious && <p role="status" className="text-sm text-primary"><UiText id="copy.f7a187caada7eba76363" fallback={"先前送出的收件資料已保存；目前表單內容不同，尚未保存。"} /></p>}
             {["unknown", "checking"].includes(recipientSave.phase) && <section role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2 text-sm text-amber-950">
               <p>保存結果尚未確認，請勿重複新增。僅能重新讀取本人清單，確認剛才送出的完整收件資料；找不到也不會自動重送。</p>
               <Button type="button" variant="outline" disabled={recipientSave.phase === "checking"} onClick={recipientSave.confirm} className="min-h-[44px] h-auto max-w-full whitespace-normal break-words rounded-lg px-3 py-2">{recipientSave.phase === "checking" ? "確認中…" : "重新確認保存結果"}</Button>
@@ -682,8 +681,8 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               <AddressInput className="min-w-0 max-w-full [&_label]:min-w-0 [&_label]:max-w-full [&_input]:min-w-0 [&_input]:w-full [&_button]:min-w-0 [&_button]:max-w-full [&_button]:min-h-[44px] [&_button]:h-auto [&_button]:whitespace-normal" key={addressRetry} shipmentDelivery value={recipientData.shippingAddress} scopeKey={`${session.epoch}:create:${addressRetry}`} onAddressChange={handleAddressChange} onRemoteDetected={result => { if (!current()) return; previewTurn.current++; setConfirmedPreview(null); setPreviewError(null); setShipRemoteResult(result); setDeliveryRate(result?.fee ?? 0); setDeliveryLocationName(result?.label ?? ""); }} required />
             </div>
             <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-3 space-y-3">
-              <p className="text-sm font-medium text-blue-900">企業發票資料（自然人免填）</p>
-              <p className="text-xs text-blue-800">只有需要開立公司發票時才填寫；統一編號須為 8 碼數字，並需同時填寫公司抬頭。</p>
+              <p className="text-sm font-medium text-blue-900"><UiText id="copy.a176687e06ad17078914" fallback={"企業發票資料（自然人免填）"} /></p>
+              <p className="text-xs text-blue-800"><UiText id="copy.ff4fbe95805b226f705c" fallback={"只有需要開立公司發票時才填寫；統一編號須為 8 碼數字，並需同時填寫公司抬頭。"} /></p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
                 <div><Label htmlFor="shipment-taxId1211">公司統一編號</Label><Input id="shipment-taxId1211" aria-label="公司統一編號" value={recipientData.taxId} inputMode="numeric" maxLength={8} placeholder="8 碼（選填）" onChange={e => setRecipientData(prev => ({ ...prev, taxId: e.target.value ,}))} /></div>
                 <div><Label htmlFor="shipment-invoiceTitle1211">公司發票抬頭</Label><Input id="shipment-invoiceTitle1211" aria-label="公司發票抬頭" value={recipientData.invoiceTitle} placeholder="企業選填" onChange={e => setRecipientData(prev => ({ ...prev, invoiceTitle: e.target.value ,}))} /></div>
@@ -693,10 +692,10 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
             {/* Additional Services */}
             <div className="border rounded-lg p-4 space-y-3">
               <h3 className="font-semibold text-sm">附加服務（選填）</h3>
-              {inspectionConfig.data?.inspectionEnabled ? <label className="flex items-start gap-3 border p-3 rounded"><Checkbox checked={inspectionAuthorized} onCheckedChange={v=>setInspectionAuthorized(v===true)} /><span>逐原包開箱驗貨：{new Set(selectedPkgIds).size} 原包 × NT${inspectionConfig.data.inspectionUnitMoneyCents/100}。<br/>{inspectionConfig.data.inspectionTerms}</span></label> : <p className="text-xs text-muted-foreground">逐包開箱價格／條款未配置或未啟用，現在不收開箱費。</p>}
+              {inspectionConfig.data?.inspectionEnabled ? <label className="flex items-start gap-3 border p-3 rounded"><Checkbox checked={inspectionAuthorized} onCheckedChange={v=>setInspectionAuthorized(v===true)} /><span>逐原包開箱驗貨：{new Set(selectedPkgIds).size} 原包 × NT${inspectionConfig.data.inspectionUnitMoneyCents/100}。<br/>{inspectionConfig.data.inspectionTerms}</span></label> : <p className="text-xs text-muted-foreground"><UiText id="copy.00dd1f1229dfad2a73c7" fallback={"逐包開箱價格／條款未配置或未啟用，現在不收開箱費。"} /></p>}
               <div className="space-y-2">
                 {dynamicServiceItems.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-4">目前無可選附加服務，請聯繫客服</p>
+                  <p className="text-sm text-muted-foreground text-center py-4"><UiText id="copy.66e9d646c9ec510b0484" fallback={"目前無可選附加服務，請聯繫客服"} /></p>
                 ) : (dynamicServiceItems.map((svc: any) => (
                   <div key={svc.id} className="border rounded p-3 space-y-2">
                     <label className="flex items-start gap-2 cursor-pointer">
@@ -759,9 +758,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
           </div>
         )}
 
-        {(step === "preview" || step === "confirm") && !preview ? <div role="alert" className="space-y-3"><p>資料或保障設定已變更，舊預覽不可送出。請重新核對服務與條款。</p><Button variant="outline" onClick={() => { setConfirmedPreview(null); setExpectedProtectionConfig(undefined); if (protectionService) setSelectedServices(old => ({ ...old, [protectionService.id]: { selected: false, note: "" } })); setStep("recipient"); }}>返回重新確認</Button></div> : null}
+        {(step === "preview" || step === "confirm") && !preview ? <div role="alert" className="space-y-3"><p><UiText id="copy.7920e9208a9828ca97e0" fallback={"資料或保障設定已變更，舊預覽不可送出。請重新核對服務與條款。"} /></p><Button variant="outline" onClick={() => { setConfirmedPreview(null); setExpectedProtectionConfig(undefined); if (protectionService) setSelectedServices(old => ({ ...old, [protectionService.id]: { selected: false, note: "" } })); setStep("recipient"); }}>返回重新確認</Button></div> : null}
         {/* Step 3: Cost Preview */}
-        {step === "preview" && preview && packingPending && (<><SeaExpressPendingCreate busy={createMutation.isPending || submitState !== "not_sent"} onBack={() => setStep("recipient")} onCreate={handleSubmit} />{expectedProtectionConfig ? <section className="border rounded p-4 space-y-2"><h4>運輸保障費待確認</h4><p>{protectionRateText(savedProtectionTerms(preview.breakdown)?.config ?? expectedProtectionConfig)}</p><p>{PROTECTION_BASIS_TEXT}</p><p className="whitespace-pre-wrap">{savedProtectionTerms(preview.breakdown)?.config.termsText ?? expectedProtectionConfig.termsText}</p><p>待倉庫實測核定純基本運費後，由後端計算保障費；現在不是零元。</p></section> : null}</>)}
+        {step === "preview" && preview && packingPending && (<><SeaExpressPendingCreate busy={createMutation.isPending || submitState !== "not_sent"} onBack={() => setStep("recipient")} onCreate={handleSubmit} />{expectedProtectionConfig ? <section className="border rounded p-4 space-y-2"><h4>運輸保障費待確認</h4><p>{protectionRateText(savedProtectionTerms(preview.breakdown)?.config ?? expectedProtectionConfig)}</p><p>{PROTECTION_BASIS_TEXT}</p><p className="whitespace-pre-wrap">{savedProtectionTerms(preview.breakdown)?.config.termsText ?? expectedProtectionConfig.termsText}</p><p><UiText id="copy.b340d3997927cabfdf47" fallback={"待倉庫實測核定純基本運費後，由後端計算保障費；現在不是零元。"} /></p></section> : null}</>)}
         {step === "preview" && preview && !packingPending && (
           <div className="space-y-4">
             <h3 className="font-semibold flex items-center gap-2">
@@ -845,7 +844,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                               {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" ? (protectionSnapshot ? `NT$ ${(protectionSnapshot.feeMoneyCents / 100).toLocaleString("zh-TW")}` : "待確認") : serviceSettingPriceText(svc)}
                             </span>
                           </div>
-                          {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" && protectionSnapshot ? <div className="text-xs space-y-1"><p>{PROTECTION_BASIS_TEXT}</p><p>本次保障／賠付標準（版本 {protectionSnapshot.config.termsVersion}）</p><p className="whitespace-pre-wrap">{protectionSnapshot.config.termsText}</p></div> : null}
+                          {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" && protectionSnapshot ? <div className="text-xs space-y-1"><p>{PROTECTION_BASIS_TEXT}</p><p><UiText id="copy.7c169ce59e392f50c4c3" fallback={"本次保障／賠付標準（版本 "} />{protectionSnapshot.config.termsVersion}）</p><p className="whitespace-pre-wrap">{protectionSnapshot.config.termsText}</p></div> : null}
                           {svc.pricingBasis !== "BASIC_FREIGHT_PERCENTAGE" && svc.remark && (
                             <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-md px-3 py-2">
                               <span className="text-amber-500 flex-shrink-0">⚠️</span>
@@ -866,11 +865,11 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
             {/* Pricing Explanation */}
             <div className="bg-muted/30 rounded-lg p-3 text-xs text-muted-foreground space-y-1">
               <p className="font-medium text-foreground text-xs mb-1.5">📋 計費說明</p>
-              <p>• 每件包裹依「材積重量」與「實際重量」取較高者計費，確保公平計算。</p>
-              <p>• 材積計算公式：長(cm) × 寬(cm) × 高(cm) ÷ 28,317 = 材數</p>
-              <p>• 偏遠地區附加費依派送地址自動判別，以實際材積(CBM)計算。偏遠地區費用僅供參考，實際派送依客服提供為準。</p>
+              <p><UiText id="copy.b5c0ff35cd65f2128d3f" fallback={"• 每件包裹依「材積重量」與「實際重量」取較高者計費，確保公平計算。"} /></p>
+              <p><UiText id="copy.608f1eed48f5988cca72" fallback={"• 材積計算公式：長(cm) × 寬(cm) × 高(cm) ÷ 28,317 = 材數"} /></p>
+              <p><UiText id="copy.46eae61cd98e43321257" fallback={"• 偏遠地區附加費依派送地址自動判別，以實際材積(CBM)計算。偏遠地區費用僅供參考，實際派送依客服提供為準。"} /></p>
               <p>• 超重（單箱 ≥100kg）或超長（單邊 ≥300cm）將加收附加費。</p>
-              <p>• 單筆低消：未達最低消費金額時，補足至低消金額。</p>
+              <p><UiText id="copy.4cd11ceb01b0d4299c6c" fallback={"• 單筆低消：未達最低消費金額時，補足至低消金額。"} /></p>
             </div>
 
             {/* Physical stats */}
@@ -952,7 +951,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                   onClick={() => setPaymentMethod("ECPAY_CVS")}>
                   <Smartphone className="h-5 w-5 mx-auto mb-1 text-green-600" />
                   超商代碼 (綠界)
-                  <p className="text-xs text-muted-foreground mt-1">7-11 / 全家 / 萊爾富 / OK 超商</p>
+                  <p className="text-xs text-muted-foreground mt-1"><UiText id="copy.6e1b068bf7a42f458d8d" fallback={"7-11 / 全家 / 萊爾富 / OK 超商"} /></p>
                 </button>)}
                 {/* NewebPay Credit */}
                 {newebpayEnabled && (<button type="button"
@@ -983,7 +982,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
               {/* Wallet insufficient */}
               {paymentMethod === "WALLET" && finalPayable > walletBalance && (
-                <p className="text-xs text-red-500">錢包餘額不足，請先儲值或選擇其他付款方式</p>
+                <p className="text-xs text-red-500"><UiText id="copy.108c7bd688110580368c" fallback={"錢包餘額不足，請先儲值或選擇其他付款方式"} /></p>
               )}
 
               {/* Bank Transfer Info with Copy */}
@@ -1036,9 +1035,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                       )}
                     </div>
                   ) : (
-                    <p className="text-xs text-muted-foreground">請聯繫客服取得收款帳號資訊</p>
+                    <p className="text-xs text-muted-foreground"><UiText id="copy.babe1a5b18c86f50a2b2" fallback={"請聯繫客服取得收款帳號資訊"} /></p>
                   )}
-                  <p className="text-xs text-blue-600">轉帳完成後，請在下方上傳轉帳憑證，管理員審核後將確認訂單</p>
+                  <p className="text-xs text-blue-600"><UiText id="copy.abbe46f71ab47956625a" fallback={"轉帳完成後，請在下方上傳轉帳憑證，管理員審核後將確認訂單"} /></p>
                 </div>
               )}
 
@@ -1049,10 +1048,10 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     綠界科技安全支付
                   </p>
-                  {paymentMethod === "ECPAY_CREDIT" && (<p className="text-green-600">點擊「前往付款」後將跳轉至綠界信用卡付款頁面，支援 VISA / MasterCard / JCB，可分期付款。</p>)}
+                  {paymentMethod === "ECPAY_CREDIT" && (<p className="text-green-600"><UiText id="copy.e6e7511da2672632f029" fallback={"點擊「前往付款」後將跳轉至綠界信用卡付款頁面，支援 VISA / MasterCard / JCB，可分期付款。"} /></p>)}
                   {paymentMethod === "ECPAY_ATM" && (<p className="text-green-600">系統將產生虛擬帳號，請於 3 天內至任意 ATM 轉帳，付款後自動確認。</p>)}
                   {paymentMethod === "ECPAY_CVS" && (<p className="text-green-600">系統將產生超商繳費代碼，可至 7-11、全家、萊爾富、OK 超商繳費，有效期 3 天。</p>)}
-                  <p className="text-green-600">⚡ 付款完成後系統自動確認，無需上傳憑證。</p>
+                  <p className="text-green-600"><UiText id="copy.9d44b5af914cdf096a56" fallback={"⚡ 付款完成後系統自動確認，無需上傳憑證。"} /></p>
                 </div>
               )}
 
@@ -1063,10 +1062,10 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     藍新金流安全支付
                   </p>
-                  {paymentMethod === "NEWEBPAY_CREDIT" && (<p className="text-blue-600">點擊「前往付款」後將跳轉至藍新金流信用卡付款頁面，支援 VISA / MasterCard / JCB。</p>)}
+                  {paymentMethod === "NEWEBPAY_CREDIT" && (<p className="text-blue-600"><UiText id="copy.d808db49c816a221a2b8" fallback={"點擊「前往付款」後將跳轉至藍新金流信用卡付款頁面，支援 VISA / MasterCard / JCB。"} /></p>)}
                   {paymentMethod === "NEWEBPAY_VACC" && (<p className="text-blue-600">系統將產生虛擬帳號，請於 3 天內至任意 ATM 轉帳，付款後自動確認。</p>)}
                   {paymentMethod === "NEWEBPAY_CVS" && (<p className="text-blue-600">系統將產生超商繳費代碼，可至 7-11、全家、萊爾富、OK 超商繳費，有效期 3 天。</p>)}
-                  <p className="text-blue-600">⚡ 付款完成後系統自動確認，無需上傳憑證。</p>
+                  <p className="text-blue-600"><UiText id="copy.9d44b5af914cdf096a56" fallback={"⚡ 付款完成後系統自動確認，無需上傳憑證。"} /></p>
                 </div>
               )}
 
@@ -1077,9 +1076,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     永豐銀行豐收款安全支付
                   </p>
-                  {paymentMethod === "SINOPAC_CREDIT" && (<p className="text-purple-600">點擊「前往付款」後將跳轉至永豐銀行豐收款信用卡付款頁面，支援 VISA / MasterCard / JCB。</p>)}
-                  {paymentMethod === "SINOPAC_VACC" && (<p className="text-purple-600">系統將產生永豐虛擬帳號，請於指定期限內至任意 ATM 轉帳，付款後自動確認。</p>)}
-                  <p className="text-purple-600">⚡ 付款完成後系統自動確認，無需上傳憑證。</p>
+                  {paymentMethod === "SINOPAC_CREDIT" && (<p className="text-purple-600"><UiText id="copy.e4270edb072f6ae8f7d4" fallback={"點擊「前往付款」後將跳轉至永豐銀行豐收款信用卡付款頁面，支援 VISA / MasterCard / JCB。"} /></p>)}
+                  {paymentMethod === "SINOPAC_VACC" && (<p className="text-purple-600"><UiText id="copy.551bd076512803161b30" fallback={"系統將產生永豐虛擬帳號，請於指定期限內至任意 ATM 轉帳，付款後自動確認。"} /></p>)}
+                  <p className="text-purple-600"><UiText id="copy.9d44b5af914cdf096a56" fallback={"⚡ 付款完成後系統自動確認，無需上傳憑證。"} /></p>
                 </div>
               )}
             </div>
@@ -1184,7 +1183,7 @@ export function ShipmentDetail({ detail, focusPayment=false, cashLocked=false, o
       <SeaExpressShipmentSummary breakdown={detail.breakdownJson} />
       <AdditionalServices rows={detail.additionalServiceDisplay} raw={detail.additionalServices} />
       {readPackingSnapshot(detail.breakdownJson)?.pending === true && features.value?.seaExpressQuoteEnabled === true && !features.failureKind ? <a className="inline-flex min-h-11 items-center underline" href={`/dashboard/sea-express-quote?shipmentId=${detail.id}`}>海快報價確認</a> : null}
-      {protectionSnapshot ? <section className="rounded border p-4 space-y-2" aria-label="本單運輸保障條款"><h4>{protectionSnapshot.name}・本單保障／賠付標準</h4>{!savedProtection(detail.breakdownJson) ? <p>保障費待確認；只保存本單所選條款，現在不是零元。</p> : null}<p className="text-sm">條款版本 {protectionSnapshot.config.termsVersion}・{protectionRateText(protectionSnapshot.config)}</p><p className="text-sm">{PROTECTION_BASIS_TEXT}</p><p className="text-sm whitespace-pre-wrap">{protectionSnapshot.config.termsText}</p><p className="text-xs text-muted-foreground">只讀本單保存快照，不以今日設定取代。</p></section> : null}
+      {protectionSnapshot ? <section className="rounded border p-4 space-y-2" aria-label="本單運輸保障條款"><h4>{protectionSnapshot.name}・本單保障／賠付標準</h4>{!savedProtection(detail.breakdownJson) ? <p><UiText id="copy.80c9b80ddfa7c349c731" fallback={"保障費待確認；只保存本單所選條款，現在不是零元。"} /></p> : null}<p className="text-sm">條款版本 {protectionSnapshot.config.termsVersion}・{protectionRateText(protectionSnapshot.config)}</p><p className="text-sm">{PROTECTION_BASIS_TEXT}</p><p className="text-sm whitespace-pre-wrap">{protectionSnapshot.config.termsText}</p><p className="text-xs text-muted-foreground"><UiText id="copy.bcb73b53dedfb44fcdc3" fallback={"只讀本單保存快照，不以今日設定取代。"} /></p></section> : null}
 
       <LogisticsInfo shipment={detail} pending={pending} />
       {/* Basic Info */}

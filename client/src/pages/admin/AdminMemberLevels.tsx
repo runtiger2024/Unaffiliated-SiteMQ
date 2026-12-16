@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { formatMoney } from "@/lib/money";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
@@ -13,6 +14,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { BusinessMembershipAdmin } from "./BusinessMembershipAdmin";
 import { isArchivedNeutralGoldLevel } from "@shared/legacyMemberLevel";
+import { AdminActionBar, AdminRecordShell } from "@/components/admin/AdminWorkspaces";
 
 export default function AdminMemberLevels() {
   return <AdminDashboardLayout><AdminMemberLevelsContent /></AdminDashboardLayout>;
@@ -49,6 +51,10 @@ function AdminMemberLevelsContent() {
   const [showDialog, setShowDialog] = useState(false);
   const [benefitInput, setBenefitInput] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
+  const [originalForm, setOriginalForm] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saveNotice, setSaveNotice] = useState("");
+  const dirty = !!editItem && (JSON.stringify(editItem) !== originalForm || !!benefitInput.trim());
 
   const utils = trpc.useUtils();
   const { data: levels, isLoading } = trpc.memberLevels.adminList.useQuery();
@@ -59,9 +65,12 @@ function AdminMemberLevelsContent() {
       toast.success(editItem?.id ? "等級已更新" : "等級已建立");
       setShowDialog(false);
       setEditItem(null);
+      setBenefitInput("");
+      setSaveError("");
+      setSaveNotice("會員等級已儲存");
       utils.memberLevels.adminList.invalidate();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { setSaveError(e.message); toast.error(e.message); },
   });
 
   const deleteMutation = trpc.memberLevels.delete.useMutation({
@@ -74,12 +83,17 @@ function AdminMemberLevelsContent() {
   });
 
   const openCreate = () => {
-    setEditItem({ ...emptyForm, sortOrder: (levels?.length ?? 0) * 10 });
+    const next = { ...emptyForm, sortOrder: (levels?.length ?? 0) * 10 };
+    setEditItem(next);
+    setOriginalForm(JSON.stringify(next));
+    setBenefitInput("");
+    setSaveError("");
+    setSaveNotice("");
     setShowDialog(true);
   };
 
   const openEdit = (level: any) => {
-    setEditItem({
+    const next: LevelForm = {
       id: level.id,
       name: level.name,
       code: level.code,
@@ -96,7 +110,12 @@ function AdminMemberLevelsContent() {
       benefits: level.benefits ?? [],
       isDefault: level.isDefault,
       isActive: level.isActive,
-    });
+    };
+    setEditItem(next);
+    setOriginalForm(JSON.stringify(next));
+    setBenefitInput("");
+    setSaveError("");
+    setSaveNotice("");
     setShowDialog(true);
   };
 
@@ -121,13 +140,17 @@ function AdminMemberLevelsContent() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight">會員等級管理</h1>
-          <p className="text-muted-foreground">設定會員等級、升級門檻和等級權益</p>
+          <p className="text-muted-foreground"><UiText id="copy.95676f96df707be649c6" fallback={"設定會員等級、升級門檻和等級權益"} /></p>
         </div>
-        <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />新增等級</Button>
       </div>
 
-      <BusinessMembershipAdmin />
-
+      <BusinessMembershipAdmin levelDirty={dirty} levelBusy={upsertMutation.isPending} levelSettings={<>
+      <div hidden={showDialog} inert={showDialog ? true : undefined} className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">等級設定</h2>
+        <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />新增等級</Button>
+      </div>
+      {saveNotice ? <p role="status">{saveNotice}</p> : null}
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
       ) : !visibleLevels || visibleLevels.length === 0 ? (
@@ -152,12 +175,12 @@ function AdminMemberLevelsContent() {
                     </div>
                   </div>
                   <div className="flex gap-1">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(level)}>
-                      <Edit className="h-4 w-4" />
+                    <Button variant="ghost" className="min-h-11" onClick={() => openEdit(level)}>
+                      <Edit className="h-4 w-4 mr-1" />編輯
                     </Button>
                     {!level.isDefault && (
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setDeleteConfirm(level.id)}>
-                        <Trash2 className="h-4 w-4" />
+                      <Button variant="ghost" className="min-h-11 text-destructive" onClick={() => setDeleteConfirm(level.id)}>
+                        <Trash2 className="h-4 w-4 mr-1" />刪除
                       </Button>
                     )}
                   </div>
@@ -216,16 +239,15 @@ function AdminMemberLevelsContent() {
           ))}
         </div>
       )}
+      </div>
 
-      {/* Create/Edit Dialog */}
-      <Dialog open={showDialog} onOpenChange={(o) => { if (!o) { setShowDialog(false); setEditItem(null); } }}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{editItem?.id ? "編輯會員等級" : "新增會員等級"}</DialogTitle>
-          </DialogHeader>
-          {editItem && (
+          {showDialog && editItem && (
+            <AdminRecordShell title={editItem.id ? "編輯會員等級" : "新增會員等級"}
+              summary={`${editItem.name || "尚未填寫名稱"} · ${editItem.code || "尚未填寫代碼"} · 本次儲存只更新此等級`}
+              dirty={dirty} blocked={upsertMutation.isPending}
+              onBack={() => { setShowDialog(false); setEditItem(null); setBenefitInput(""); }}>
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <Label>等級名稱 *</Label>
                   <Input value={editItem.name} onChange={(e) => setEditItem({ ...editItem, name: e.target.value })} placeholder="例：金卡會員" />
@@ -236,7 +258,7 @@ function AdminMemberLevelsContent() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <Label>圖示</Label>
                   <Input value={editItem.icon} onChange={(e) => setEditItem({ ...editItem, icon: e.target.value })} />
@@ -262,7 +284,7 @@ function AdminMemberLevelsContent() {
                     <Input type="number" value={editItem.minShipments} onChange={(e) => setEditItem({ ...editItem, minShipments: parseInt(e.target.value) || 0 })} />
                   </div>
                   <div>
-                    <Label>最低累計消費 (NT$)</Label>
+                    <Label><UiText id="copy.f5c48791ecdaf83cac5c" fallback={"最低累計消費 (NT$)"} /></Label>
                     <Input value={editItem.minSpending} onChange={(e) => setEditItem({ ...editItem, minSpending: e.target.value })} />
                   </div>
                 </div>
@@ -280,7 +302,7 @@ function AdminMemberLevelsContent() {
                     <Input value={editItem.pointsMultiplier} onChange={(e) => setEditItem({ ...editItem, pointsMultiplier: e.target.value })} placeholder="例：1.5 表示 1.5 倍" />
                   </div>
                 </div>
-                <div className="flex gap-6 mt-3">
+                <div className="flex flex-wrap gap-6 mt-3">
                   <div className="flex items-center gap-2">
                     <Switch checked={editItem.freeInsurance} onCheckedChange={(v) => setEditItem({ ...editItem, freeInsurance: v })} />
                     <Label>免費保險</Label>
@@ -314,10 +336,10 @@ function AdminMemberLevelsContent() {
                 </div>
               </div>
 
-              <div className="border-t pt-4 flex gap-6">
+              <div className="border-t pt-4 flex flex-wrap gap-6">
                 <div className="flex items-center gap-2">
                   <Switch checked={editItem.isDefault} onCheckedChange={(v) => setEditItem({ ...editItem, isDefault: v })} />
-                  <Label>預設等級（新用戶自動指派）</Label>
+                  <Label><UiText id="copy.74ccbb07675fa975115a" fallback={"預設等級（新用戶自動指派）"} /></Label>
                 </div>
                 <div className="flex items-center gap-2">
                   <Switch checked={editItem.isActive} onCheckedChange={(v) => setEditItem({ ...editItem, isActive: v })} />
@@ -325,23 +347,22 @@ function AdminMemberLevelsContent() {
                 </div>
               </div>
 
-              <DialogFooter>
-                <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+              {saveError ? <p role="alert" className="text-destructive">{saveError}</p> : null}
+              <AdminActionBar status={dirty ? "此等級有未儲存內容" : "本次儲存只更新此等級"}>
                 <Button onClick={handleSave} disabled={upsertMutation.isPending || !editItem.name || !editItem.code}>
                   {upsertMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-                  {editItem.id ? "更新" : "建立"}
+                  {editItem.id ? "儲存會員等級" : "建立會員等級"}
                 </Button>
-              </DialogFooter>
+              </AdminActionBar>
             </div>
+            </AdminRecordShell>
           )}
-        </DialogContent>
-      </Dialog>
 
       {/* Delete Confirm */}
       <Dialog open={deleteConfirm !== null} onOpenChange={(o) => !o && setDeleteConfirm(null)}>
         <DialogContent>
           <DialogHeader><DialogTitle>確認刪除</DialogTitle></DialogHeader>
-          <p className="text-muted-foreground">確定要刪除此會員等級嗎？此操作無法復原。已指派此等級的用戶將需要重新指派。</p>
+          <p className="text-muted-foreground"><UiText id="copy.c593ef2d664a97a53f13" fallback={"確定要刪除此會員等級嗎？此操作無法復原。已指派此等級的用戶將需要重新指派。"} /></p>
           <DialogFooter>
             <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
             <Button variant="destructive" onClick={() => deleteConfirm && deleteMutation.mutate({ id: deleteConfirm })} disabled={deleteMutation.isPending}>
@@ -350,6 +371,7 @@ function AdminMemberLevelsContent() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </>} />
     </div>
   );
 }

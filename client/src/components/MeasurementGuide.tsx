@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { BRAND_PALETTE as brand } from "@shared/brandVisuals";
 
 export function MeasurementGuide({ kind = "furniture" }: { kind?: "furniture" | "sea" } = {}) {
@@ -17,9 +18,9 @@ export function MeasurementGuide({ kind = "furniture" }: { kind?: "furniture" | 
         <g fill={brand.blue} fontSize="15" fontWeight="700"><text x="80" y="207">L 長（cm）</text><text x="251" y="79">H 高</text><text x="251" y="100">（cm）</text><text x="143" y="20">W 寬（cm）</text></g>
       </svg>
       <div className="space-y-2 text-sm leading-6">
-        <p><strong>L 長、W 寬、H 高，皆填 cm；H 是垂直高度。</strong>量外箱最外緣，重量填 kg。</p>
+        <p><strong><UiText id="copy.991d1ef6cd332ff1f8df" fallback={"L 長、W 寬、H 高，皆填 cm；H 是垂直高度。"} /></strong><UiText id="copy.234ed421314f23832d97" fallback={"量外箱最外緣，重量填 kg。"} /></p>
         <p>{sea ? "海快請量最後完成打包的外箱，秤含外箱與包材的整包實重；包內商品規格／來源箱尺寸不能當作最後外箱。材積重是 kg，外箱材數是材，兩者不同。" : "家具拆成多箱時逐箱輸入；同規格可填箱數。單箱材數先依適用規則無條件進位，再乘箱數；材積費（材）與重量費（kg）比較的是費用，不是兩個數量。"}</p>
-        <p>{sea ? "填寫包內商品 → 分配打包外箱 → 量外箱尺寸與含包材總重 → 確認派送並取得預估。" : "量每箱尺寸／實重 → 選類別與分箱 → 確認派送並取得預估。"}實際費用須倉庫量測核對。</p>
+        <p>{sea ? "填寫包內商品 → 分配打包外箱 → 量外箱尺寸與含包材總重 → 確認派送並取得預估。" : "量每箱尺寸／實重 → 選類別與分箱 → 確認派送並取得預估。"}<UiText id="copy.17c1dcd18ebfde5187a9" fallback={"實際費用須倉庫量測核對。"} /></p>
       </div>
     </div>
   </section>;

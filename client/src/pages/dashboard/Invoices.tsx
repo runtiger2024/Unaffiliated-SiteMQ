@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
@@ -18,7 +19,7 @@ export function InvoicesContent() {
   const filtered = invoices.filter(inv => !search || inv.invoiceNumber?.includes(search) || inv.buyerName?.includes(search));
   return <div className="space-y-5"><h1 className="text-2xl font-bold">我的發票</h1><p>只顯示本人已記錄的票面；開立結果未確認時請聯絡客服。</p>
     <Button variant="outline" disabled={read.pending} onClick={() => { void read.reload(); }}>重新讀取發票</Button>
-    <label className="block">搜尋本頁發票號碼或買受人<Input value={search} onChange={event => setSearch(event.target.value)} placeholder="發票號碼或買受人" /></label>
+    <label className="block"><UiText id="copy.5cfe5760fda3344d8c76" fallback={"搜尋本頁發票號碼或買受人"} /><Input value={search} onChange={event => setSearch(event.target.value)} placeholder="發票號碼或買受人" /></label>
     <RecoverableSection phase={read.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={read.hasConfirmedData} pending={read.pending} failureKind={read.failureKind} onRetryRead={read.reload} resourceLabel="發票" resetKey={`${session.epoch}:${page}`}>
       {filtered.length ? filtered.map(inv => <Card key={inv.id}><CardContent className="p-4 space-y-2"><h2 className="font-semibold">{inv.invoiceNumber ?? "尚未確認配號"}</h2><p>狀態：{inv.status === "issued" && !inv.invoiceNumber ? "結果待確認" : labels[inv.status] ?? "結果待確認"}</p><p>買受人：{inv.buyerName ?? "未提供"}</p>{inv.buyerIdentifier && !/^0+$/.test(inv.buyerIdentifier) && <p>統編：{inv.buyerIdentifier}</p>}<p>含稅金額：{moneyText(inv.totalAmount)}</p><p>未稅金額：{moneyText(inv.salesAmount)}</p><p>稅額：{moneyText(inv.taxAmount)}</p><p>開立日期：{formatShipmentInstant(inv.invoiceDate) ?? "未提供"}</p><p>{inv.status === "error" ? "發票結果待財務核對，請聯絡客服。款項狀態不因本次讀取改變。" : inv.status === "issued" && inv.invoiceNumber ? "電子發票已開立。" : "請以目前已記錄的票面與狀態為準。"}</p></CardContent></Card>) : <p>{search ? "本頁沒有符合搜尋的發票" : "目前沒有發票紀錄"}</p>}
     </RecoverableSection>

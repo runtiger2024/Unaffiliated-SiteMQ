@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSyncExternalStore } from "react";
 import { RecoverableSection } from "@/components/RecoverableSection";
@@ -239,7 +240,7 @@ export function MallAccountGate({ children }: { children: ReactNode }) {
 export function ShopUnavailable() {
   return (
     <Empty title="商城目前暫未開放購物">
-      <p className="text-muted-foreground">既有訂單仍可查看、轉帳及處理。</p>
+      <p className="text-muted-foreground"><UiText id="copy.e70992b6cf39e0d8daa6" fallback={"既有訂單仍可查看、轉帳及處理。"} /></p>
       <Button asChild variant="outline" className="min-h-11">
         <Link href="/mall/orders">查看我的訂單</Link>
       </Button>
@@ -253,16 +254,12 @@ export function FeeNotice() {
         <p className="flex items-start gap-2">
           <Warehouse className="mt-1 h-4 w-4 shrink-0 text-primary" />
           <span>
-            <strong>送倉價｜後續集運另計</strong>
-            含商品及工廠到倉運費，台灣集運另計。
-          </span>
+            <strong>送倉價｜後續集運另計</strong><UiText id="copy.4f2316c4cc993bd3d0b9" fallback={"含商品及工廠到倉運費，台灣集運另計。"} /></span>
         </p>
         <p className="flex items-start gap-2">
           <Truck className="mt-1 h-4 w-4 shrink-0 text-primary" />
           <span>
-            <strong>直送台灣價｜加值服務需確認</strong>
-            含商品及台灣端物流；偏遠、上樓、組裝費需客服確認，同意報價並完成所需補款核准後安排配送。
-          </span>
+            <strong><UiText id="copy.d81bba995ef2acc4eb6c" fallback={"直送台灣價｜加值服務需確認"} /></strong><UiText id="copy.1702a3bc3830f4782429" fallback={"含商品及台灣端物流；偏遠、上樓、組裝費需客服確認，同意報價並完成所需補款核准後安排配送。"} /></span>
         </p>
       </div>
     </aside>
@@ -395,9 +392,7 @@ export function CartLine({
         </div>
       </div>
       {!item.available && (
-        <p role="status" className="mt-3 text-sm text-destructive">
-          此品項目前無法結帳，請調整數量或移除。
-        </p>
+        <p role="status" className="mt-3 text-sm text-destructive"><UiText id="copy.2af9eb9bc41ef43cb5fe" fallback={"此品項目前無法結帳，請調整數量或移除。"} /></p>
       )}
       <div className="mt-4 grid items-end gap-3 sm:grid-cols-[1fr_160px_auto]">
         <DeliveryPicker
@@ -432,7 +427,7 @@ export function CartLine({
             </Button>
           </div>
           {next === null && (
-            <p className="text-sm text-destructive">請輸入可售範圍內的整數。</p>
+            <p className="text-sm text-destructive"><UiText id="copy.683e167ad76bbb87a0e8" fallback={"請輸入可售範圍內的整數。"} /></p>
           )}
         </div>
         <Button

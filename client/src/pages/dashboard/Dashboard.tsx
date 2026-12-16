@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiText";
 import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -402,16 +403,16 @@ function ForecastForm({ open, onClose, onBatch }: { open: boolean; onClose: () =
               <Input type="number" min={1} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: parseInt(e.target.value) || 1 })} className="h-9 mt-1" />
             </div>
             <div>
-              <Label className="text-xs">商品型號 (電器類必填)</Label>
+              <Label className="text-xs"><UiText id="copy.1c419548d3e0c18ca9cd" fallback={"商品型號 (電器類必填)"} /></Label>
               <Input placeholder="例：V10 / BPL01DM" value={form.modelNumber} onChange={(e) => setForm({ ...form, modelNumber: e.target.value })} className="h-9 mt-1" />
             </div>
             <div>
-              <Label className="text-xs">商品規格 (電器類必填)</Label>
+              <Label className="text-xs"><UiText id="copy.60e2fdf63904fb0ef9c0" fallback={"商品規格 (電器類必填)"} /></Label>
               <Input placeholder="例：220V/500W" value={form.spec} onChange={(e) => setForm({ ...form, spec: e.target.value })} className="h-9 mt-1" />
             </div>
           </div>
           <div>
-            <Label className="text-xs">商品購買連結 (電器類報關必填)</Label>
+            <Label className="text-xs"><UiText id="copy.a01cf85e70e2cdda76db" fallback={"商品購買連結 (電器類報關必填)"} /></Label>
             <Input type="url" placeholder="請貼上商品網址 https://..." value={form.productUrl} onChange={(e) => setForm({ ...form, productUrl: e.target.value })} className="h-9 mt-1" />
           </div>
           <ImageUpload
@@ -425,7 +426,7 @@ function ForecastForm({ open, onClose, onBatch }: { open: boolean; onClose: () =
             <Input placeholder="如有特殊包裝需求請在此備註" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className="h-9 mt-1" />
           </div>
           </fieldset>
-          <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium">查看外箱量測說明（預報不用填尺寸）</summary><div className="mt-3"><MeasurementGuide kind="furniture" /></div></details>
+          <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium"><UiText id="copy.bec474ce800db97a8bfb" fallback={"查看外箱量測說明（預報不用填尺寸）"} /></summary><div className="mt-3"><MeasurementGuide kind="furniture" /></div></details>
           {operation.current && <OperationFeedback operationIdentity={operation.current} state={operation.current.state} onConfirmResult={confirmResult} onViewRecord={() => { void utils.packages.list.invalidate(); }} />}
           {operation.current?.state === "succeeded" && <Button type="button" variant="outline" onClick={() => { if (!current() || busy.current) return; operation.current = null; setForm({ trackingNumber: "", productName: "", quantity: 1, modelNumber: "", spec: "", productUrl: "", note: "" }); setImageUrls([]); refreshOperation(value => value + 1); }}>新增另一筆預報</Button>}
           <div className="flex justify-end pt-1">
@@ -486,9 +487,7 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            輸入您的包裹物流編號，搜尋倉庫中尚未認領的包裹並將其加入您的帳戶。
-          </p>
+          <p className="text-sm text-muted-foreground"><UiText id="copy.a51acd530acefb1b1e60" fallback={"輸入您的包裹物流編號，搜尋倉庫中尚未認領的包裹並將其加入您的帳戶。"} /></p>
           <div className="flex gap-2">
             <Input
               placeholder="輸入物流編號..."
@@ -535,8 +534,8 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               ) : (
                 <div className="text-center py-8">
                   <Package className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
-                  <p className="text-sm text-muted-foreground">沒有找到符合的未認領包裹</p>
-                  <p className="text-xs text-muted-foreground mt-1">請確認物流編號是否正確，或聯繫客服</p>
+                  <p className="text-sm text-muted-foreground"><UiText id="copy.e90645a57dd8ceed091c" fallback={"沒有找到符合的未認領包裹"} /></p>
+                  <p className="text-xs text-muted-foreground mt-1"><UiText id="copy.809f86a4ea4415de9532" fallback={"請確認物流編號是否正確，或聯繫客服"} /></p>
                 </div>
               )}
             </div>
