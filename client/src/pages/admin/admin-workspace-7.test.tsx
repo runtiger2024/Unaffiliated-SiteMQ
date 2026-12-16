@@ -53,7 +53,7 @@ describe("倉庫資料工作接線（真 React 輸出）", () => {
       expect(panel(html, id)).toContain('inert=""');
     }
     expect(html).toContain("搜尋倉庫資料");
-    expect(html).toContain("一鍵複製完整收件資料");
+    expect(html).toContain("複製官方倉庫地址模板");
     expect(html).toContain("原異常案件面板");
     expect(html).toContain("確認舊包裹所屬倉庫");
     expect(mocks.mutate).not.toHaveBeenCalled();

@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, afterEach, afterAll, describe, expect, it, vi } 
 import { buildMemberWarehouseCard, serializeSelectedFields, warehouseRecipientForMember, shareFields } from '../shared/memberWarehouseShare';
 const { JSDOM } = createRequire(import.meta.url)('/home/ubuntu/reports/warehouse-recipient-20261204-1027/tools/warehouse-ui/node_modules/jsdom');
 const h = vi.hoisted(() => ({ account: null as any, key: '', scope: 11, rows: [] as any[], utils: null as any, write: vi.fn(), replace: vi.fn(), me: vi.fn(), list: vi.fn() }));
+vi.mock('../client/src/components/UiText', () => ({ UiText: ({ fallback }: { fallback: React.ReactNode }) => <>{fallback}</> }));
 vi.mock('../client/src/_core/hooks/useAuth', () => ({ useAuth: () => ({ user: h.account }) }));
 vi.mock('../client/src/lib/trpc', () => ({ trpc: { useUtils: () => h.utils } }));
 vi.mock('../client/src/lib/v402WH/useWHRead', () => ({ useWHRead: () => { const key = h.key; return { key, value: h.rows, scope: { accountId: h.scope }, hasConfirmedData: true, failureKind: null, pending: false, isCurrent: () => h.key === key, replace: h.replace, reload: vi.fn() }; } }));

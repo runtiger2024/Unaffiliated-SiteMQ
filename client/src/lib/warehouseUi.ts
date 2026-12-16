@@ -1,5 +1,6 @@
 import type { PublicWarehouse } from "@shared/warehouse";
 import { publishSeaQuoteSchema, warehouseConfigSchema, type WarehouseConfig } from "@shared/warehouseOperations";
+import { WAREHOUSE_RECIPIENT_RULE } from "./warehouseRecipient";
 
 export const warehouseStatusLabel = (status: string): string => ({
   IN_TRANSIT: "已預報（待到貨）", RECEIVED: "已入庫", ARRIVED: "已入庫", IN_SHIPMENT: "已加入集運單",
@@ -25,7 +26,7 @@ export function officialWarehouseAddress(w: PublicWarehouse): string {
   const clean = (v: string) => { const text = v.trim(); if (/[\u0000-\u001f\u007f]/.test(text)) throw new Error("收件資料含無法複製的字元，請先更正"); return text; };
   const recipient = clean(w.recipient), phone = clean(w.phone), postal = clean(w.postalCode), address = w.address.trim();
   if (!recipient || !phone || !address || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(address)) throw new Error("收件資料不完整，請先更正");
-  return [`收件人：${recipient}`, `電話：${phone}`, ...(postal ? [`郵遞區號：${postal}`] : []), `地址：${address}`].join("\n");
+  return ["倉庫地址模板（非客戶完整寄倉資料）", `收件人規則：${WAREHOUSE_RECIPIENT_RULE}`, `電話：${phone}`, ...(postal ? [`郵遞區號：${postal}`] : []), `地址：${address}`, "寄貨前請客戶使用本人收件卡套用會員編號；勿直接使用此模板寄貨。"].join("\n");
 }
 export function sameOfficialWarehouse(a: PublicWarehouse, b: PublicWarehouse) {
   return a.id === b.id && a.name === b.name && a.code === b.code && a.recipient === b.recipient && a.phone === b.phone && a.postalCode === b.postalCode && a.address === b.address && a.isDefault === b.isDefault;

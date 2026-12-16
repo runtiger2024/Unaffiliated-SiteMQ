@@ -4,6 +4,7 @@ import { useWACurrent } from "./v402WA/core";
 import { WAPageScope } from "./v402WA/PageScope";
 import { WarehouseExceptionPanel } from "@/components/WarehouseExceptionPanel";
 import { officialWarehouseAddress, sameOfficialWarehouse, warehouseUiMessage } from "@/lib/warehouseUi";
+import { WAREHOUSE_RECIPIENT_RULE } from "@/lib/warehouseRecipient";
 import { useState } from "react";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
@@ -125,7 +126,8 @@ export function AdminWarehousesContent() {
                 }
               }}
             >
-              <p className="text-sm leading-6"><UiText id="copy.5cc6b6b20479d3b91b5b" fallback={"下列收件人、電話、郵遞區號與地址會提供給客戶寄貨。請填倉庫收件資料，不是會員在台灣的到府收貨地址。會員寄貨時需沿既有收件卡規則附上會員編號。"} /></p>
+              <p className="text-sm leading-6">收件人固定使用「{WAREHOUSE_RECIPIENT_RULE}」，客戶寄貨時由本人收件卡套用會員編號，不使用姓名，也不套用管理員的會員編號。無須填寫收件人模板。</p>
+              <p className="text-sm leading-6">請填倉庫代碼、名稱、收件電話、郵遞區號與完整倉址，再按「儲存倉庫」。請勿填會員在台灣的到府收貨地址。</p>
               <p className="text-sm leading-6"><UiText id="copy.00eb7dab28b6c2f9b200" fallback={"倉庫代碼、啟用狀態與預設選倉供後台作業使用；新增倉庫不會自動替舊件歸倉。"} /></p>
               <fieldset
                 disabled={busy}
@@ -144,12 +146,10 @@ export function AdminWarehousesContent() {
                   required
                   onChange={name => patch({ name })}
                 />
-                <Field
-                  label="倉庫收件人"
-                  value={editor.recipient}
-                  required
-                  onChange={recipient => patch({ recipient })}
-                />
+                <label className="min-w-0 space-y-2 text-sm font-medium">倉庫收件人規則（固定）
+                  <Input value={WAREHOUSE_RECIPIENT_RULE} readOnly aria-describedby="warehouse-recipient-help" className="min-h-11" />
+                  <span id="warehouse-recipient-help" className="block text-sm font-normal text-muted-foreground">系統套用寄貨會員本人的會員編號，無須輸入姓名或會員編號。</span>
+                </label>
                 <Field
                   label="倉庫收件電話"
                   value={editor.phone}
@@ -281,7 +281,7 @@ export function AdminWarehousesContent() {
                       收件人／電話
                     </dt>
                     <dd className="break-words">
-                      {row.recipient} · {row.phone}
+                      {WAREHOUSE_RECIPIENT_RULE} · {row.phone}
                     </dd>
                   </div>
                   <div>
@@ -291,12 +291,12 @@ export function AdminWarehousesContent() {
                     </dd>
                   </div>
                 </dl>
-                <p className="text-sm text-muted-foreground"><UiText id="copy.b4bc9614c8008d58a1bc" fallback={"以下複製的是完整倉庫收件資料；客戶請使用本人收件卡附上會員編號，不能用此卡代替本人收件卡。"} /></p>
+                <p className="text-sm text-muted-foreground">以下只複製官方倉庫地址模板，尚未套用客戶會員編號，不能直接寄貨；客戶請使用本人收件卡取得完整寄倉資料。</p>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" className={actionClass} disabled={busy || copying || !!editor} onClick={async () => {
                     if (!waCurrent()) return; setCopying(true);
-                    try { const latest = await query.refetch(); if (!waCurrent()) return; const fresh = latest.data?.find(w => w.id === row.id); if (latest.error || !fresh || !sameOfficialWarehouse(row, fresh)) { toast.error("倉庫資料已更新或讀取失敗，請核對最新資料後再複製。"); return; } await navigator.clipboard.writeText(officialWarehouseAddress(fresh)); if (waCurrent()) toast.success("已複製收件人、電話與完整倉址。"); } catch (error) { if (waCurrent()) toast.error(warehouseUiMessage(error, "無法複製，請手動選取完整收件資料。")); } finally { if (waCurrent()) setCopying(false); }
-                  }}>一鍵複製完整收件資料</Button>
+                    try { const latest = await query.refetch(); if (!waCurrent()) return; const fresh = latest.data?.find(w => w.id === row.id); if (latest.error || !fresh || !sameOfficialWarehouse(row, fresh)) { toast.error("倉庫資料已更新或讀取失敗，請核對最新資料後再複製。"); return; } await navigator.clipboard.writeText(officialWarehouseAddress(fresh)); if (waCurrent()) toast.success("已複製倉庫地址模板；寄貨前仍須套用客戶本人會員編號。"); } catch (error) { if (waCurrent()) toast.error(warehouseUiMessage(error, "無法複製，請手動選取完整收件資料。")); } finally { if (waCurrent()) setCopying(false); }
+                  }}>複製官方倉庫地址模板</Button>
                   <Button
                     variant="outline"
                     className={actionClass}

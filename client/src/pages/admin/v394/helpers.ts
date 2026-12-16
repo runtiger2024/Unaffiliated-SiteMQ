@@ -1,4 +1,5 @@
 import { formatMoneyCents } from "@/lib/money";
+import { normalizeWarehouseRecipientTemplate, WAREHOUSE_RECIPIENT_TEMPLATE } from "@/lib/warehouseRecipient";
 import {
   assertCanCompleteGroup,
   assertCanFulfill,
@@ -226,7 +227,7 @@ export function warehouseDraft(row?: WarehouseDTO): WarehouseSaveInput {
         expectedRevision: row.revision,
         code: row.code,
         name: row.name,
-        recipient: row.recipient,
+        recipient: normalizeWarehouseRecipientTemplate(row.recipient),
         phone: row.phone,
         postalCode: row.postalCode,
         address: row.address,
@@ -235,7 +236,7 @@ export function warehouseDraft(row?: WarehouseDTO): WarehouseSaveInput {
     : {
         code: "",
         name: "",
-        recipient: "",
+        recipient: WAREHOUSE_RECIPIENT_TEMPLATE,
         phone: "",
         postalCode: "",
         address: "",
@@ -243,7 +244,7 @@ export function warehouseDraft(row?: WarehouseDTO): WarehouseSaveInput {
       };
 }
 export function buildWarehouse(draft: WarehouseSaveInput): WarehouseSaveInput {
-  return warehouseSaveSchema.parse(draft);
+  return warehouseSaveSchema.parse({ ...draft, recipient: normalizeWarehouseRecipientTemplate(draft.recipient) });
 }
 export function guardMessage(action: () => void): string | null {
   try {
